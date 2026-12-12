@@ -177,10 +177,11 @@
   /* ---------- modal ---------- */
   .overlay{
     position:fixed;inset:0;background:rgba(5,0,3,.82);backdrop-filter:blur(4px);
-    display:none;align-items:center;justify-content:center;z-index:50;padding:22px;
+    display:none;align-items:flex-start;justify-content:center;z-index:50;padding:22px;
   }
-  .overlay.show{display:flex;}
+  .overlay.show{display:flex;overflow-y:auto;-webkit-overflow-scrolling:touch;}
   .modal{
+    margin:auto;
     width:100%;max-width:360px;background:linear-gradient(170deg,#241019,#120710);
     border:2px solid var(--hotpink);border-radius:24px;padding:26px 22px;
     box-shadow:0 0 40px rgba(255,79,163,.35);animation:pop .25s ease;
@@ -625,17 +626,41 @@ function fileToImage(file){
 function preprocess(img){
   const longest = Math.max(img.width, img.height);
   let scale = 1;
-  if(longest < 1000) scale = 1000/longest;
-  if(longest*scale > 1800) scale = 1800/longest;
+  if(longest < 1400) scale = 1400/longest;
+  if(longest*scale > 2200) scale = 2200/longest;
   const w = Math.round(img.width*scale), h = Math.round(img.height*scale);
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const ctx = c.getContext("2d");
   ctx.drawImage(img, 0, 0, w, h);
   const d = ctx.getImageData(0, 0, w, h);
-  for(let i=0;i<d.data.length;i+=4){
-    const g = 0.299*d.data[i] + 0.587*d.data[i+1] + 0.114*d.data[i+2];
-    const v = Math.max(0, Math.min(255, (g-128)*1.35 + 128 + 35));
-    d.data[i] = d.data[i+1] = d.data[i+2] = v;
+  const n = w*h;
+  const gray = new Uint8Array(n);
+  let sum = 0;
+  for(let i=0;i<n;i++){
+    const g = Math.round(0.299*d.data[i*4] + 0.587*d.data[i*4+1] + 0.114*d.data[i*4+2]);
+    gray[i] = g; sum += g;
+  }
+  const hist = new Array(256).fill(0);
+  for(let i=0;i<n;i++) hist[gray[i]]++;
+  let sumB = 0, wB = 0, maxVar = 0, thresh = 127;
+  for(let t=0;t<256;t++){
+    wB += hist[t];
+    if(!wB) continue;
+    const wF = n - wB;
+    if(!wF) break;
+    sumB += t*hist[t];
+    const mB = sumB/wB, mF = (sum-sumB)/wF;
+    const v = wB*wF*(mB-mF)*(mB-mF);
+    if(v > maxVar){ maxVar = v; thresh = t; }
+  }
+  let dark = 0;
+  for(let i=0;i<n;i++) if(gray[i] < thresh) dark++;
+  const invert = dark > n/2;
+  for(let i=0;i<n;i++){
+    const bin = gray[i] > thresh ? 255 : 0;
+    const v = invert ? 255-bin : bin;
+    d.data[i*4] = d.data[i*4+1] = d.data[i*4+2] = v;
+    d.data[i*4+3] = 255;
   }
   ctx.putImageData(d, 0, 0);
   return c;
@@ -645,12 +670,23 @@ async function ocrImage(file, onStatus){
   const img = await fileToImage(file);
   const canvas = preprocess(img);
   const worker = await Tesseract.createWorker("eng", 1, {
-    logger: m => { if(onStatus) onStatus(m.status, m.progress || 0); }
+    logger: m => {
+      if(onStatus && m.status === "recognizing text"){
+        onStatus(m.status, (m.progress || 0) + ocrPass);
+      }
+    }
   });
-  const { data } = await worker.recognize(canvas);
+  let text = "";
+  for(const psm of ["6", "11"]){
+    ocrPass = psm === "6" ? 0 : 0.5;
+    await worker.setParameters({ tessedit_pageseg_mode: psm });
+    const { data } = await worker.recognize(canvas);
+    text += "\n" + data.text;
+  }
   await worker.terminate();
-  return data.text;
+  return text;
 }
+let ocrPass = 0;
 
 const MONTHS = {
   jan:0, januari:0, january:0, januar:0,
@@ -667,24 +703,50 @@ const MONTHS = {
   dec:11, december:11, dez:11, dezember:11
 };
 
+function levenshtein(a, b){
+  const m = a.length, n = b.length;
+  if(!m) return n;
+  if(!n) return m;
+  let prev = Array.from({length: n+1}, (_, j) => j);
+  for(let i=1;i<=m;i++){
+    const cur = [i];
+    for(let j=1;j<=n;j++){
+      cur[j] = Math.min(prev[j]+1, cur[j-1]+1, prev[j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+
 function monthFromName(name){
   const n = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   if(MONTHS[n] !== undefined) return MONTHS[n];
   if(n.length > 3 && MONTHS[n.slice(0,3)] !== undefined) return MONTHS[n.slice(0,3)];
+  if(n.length >= 4){
+    for(const k in MONTHS){
+      if(k.length >= 4 && levenshtein(n, k) <= 2) return MONTHS[k];
+    }
+  }
   return null;
+}
+
+const OCR_DIGITS = "0-9OoIilL|!SBZGg";
+function fixDigits(s){
+  return s.replace(/[OoQ]/g, "0").replace(/[IilL|!]/g, "1").replace(/S/g, "5")
+          .replace(/B/g, "8").replace(/[Zz]/g, "2").replace(/G/g, "6");
 }
 
 function extractDates(text){
   const items = [];
   let m;
-  const dayFirst = /(\d{1,2})(?:st|nd|rd|th|e|de)?\s+(?:de\s+|van\s+)?([A-Za-zÀ-ÿ]{3,12})\b\.?/g;
+  const dayFirst = new RegExp("([" + OCR_DIGITS + "]{1,2})(?:st|nd|rd|th|e|de)?\\s+(?:de\\s+|van\\s+)?([A-Za-zÀ-ÿ]{3,12})\\b\\.?", "g");
   while((m = dayFirst.exec(text))){
-    const day = parseInt(m[1],10), mon = monthFromName(m[2]);
+    const day = parseInt(fixDigits(m[1]),10), mon = monthFromName(m[2]);
     if(day >= 1 && day <= 31 && mon !== null) items.push({d:day, m:mon});
   }
-  const monthFirst = /\b([A-Za-zÀ-ÿ]{3,12})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:dagen|dag|days|uur|uren|hrs|hours|min|maanden|months|jaren|years|%))/gi;
+  const monthFirst = new RegExp("\\b([A-Za-zÀ-ÿ]{3,12})\\.?\\s+([" + OCR_DIGITS + "]{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?:dagen|dag|days|uur|uren|hrs|hours|min|maanden|months|jaren|years|%))", "gi");
   while((m = monthFirst.exec(text))){
-    const mon = monthFromName(m[1]), day = parseInt(m[2],10);
+    const mon = monthFromName(m[1]), day = parseInt(fixDigits(m[2]),10);
     if(mon !== null && day >= 1 && day <= 31) items.push({d:day, m:mon});
   }
   const numeric = /\b(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?\b/g;
@@ -817,8 +879,9 @@ $("importFile").addEventListener("change", async e => {
   try{
     await loadTesseract();
     const text = await ocrImage(f, (status, p) => {
-      $("importSub").textContent = status === "recognizing text" ? "Reading your screenshot... " + Math.round(p*100) + "%" : "Preparing the reader...";
-      $("impBar").style.width = Math.round(p*100) + "%";
+      const pc = Math.min(1, p);
+      $("importSub").textContent = status === "recognizing text" ? "Reading your screenshot... " + Math.round(pc*100) + "%" : "Preparing the reader...";
+      $("impBar").style.width = Math.round(pc*100) + "%";
     });
     importState = groupCycles(resolveYears(extractDates(text), text));
     if(!importState.length){
