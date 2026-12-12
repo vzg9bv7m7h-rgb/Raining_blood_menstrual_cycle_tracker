@@ -425,7 +425,7 @@ function refreshMenu(){
     $("mainBtnText").textContent = "Period Ended";
     $("mainBtn").querySelector(".em").textContent = "🌸";
     $("mainBtn").classList.add("end");
-    const dayN = diffDays(open.start, todayISO())+1;
+    const dayN = Math.max(1, diffDays(open.start, todayISO())+1);
     $("statusPill").textContent = "🩸 Day " + dayN + " of your period — you badass";
     $("statusPill").classList.add("on");
     $("rainingBlood").classList.add("on");
@@ -453,7 +453,13 @@ $("mainBtn").addEventListener("click", ()=>{
     save(); refreshMenu();
     toast("Period started 🩸 Stay strong 🤘");
   }else{
-    if(todayISO() < open.start){ toast("Start date is in the future — fix it in the calendar"); return; }
+    if(todayISO() < open.start){
+      state.cycles = state.cycles.filter(c => c !== open);
+      state.cycles.push({start: todayISO(), end: null});
+      save(); refreshMenu();
+      toast("Removed a future start date — logged today instead 🩸");
+      return;
+    }
     open.end = todayISO();
     save();
     const preds = predictions().slice(0,2);
@@ -907,8 +913,9 @@ $("impAddRow").addEventListener("click", () => {
 });
 
 $("importOk").addEventListener("click", () => {
-  let added = 0, updated = 0;
+  let added = 0, updated = 0, skipped = 0;
   importState.forEach(r => {
+    if(r.start > todayISO()){ skipped++; return; }
     const ex = state.cycles.find(c => c.start === r.start);
     if(ex){ if(r.end && ex.end !== r.end){ ex.end = r.end; updated++; } }
     else { state.cycles.push({start: r.start, end: r.end || null}); added++; }
@@ -917,7 +924,10 @@ $("importOk").addEventListener("click", () => {
   save();
   $("importOverlay").classList.remove("show");
   refreshMenu();
-  toast(added+updated ? "Imported " + (added+updated) + " cycle" + (added+updated>1?"s":"") + " \ud83e\udd18" : "Nothing new to add");
+  const n = added + updated;
+  let msg = n ? "Imported " + n + " cycle" + (n>1?"s":"") + " 🤘" : "Nothing new to add";
+  if(skipped) msg += " — skipped " + skipped + " future date" + (skipped>1?"s":"");
+  toast(msg);
 });
 
 $("importCancel").addEventListener("click", () => {
