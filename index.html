@@ -3,9 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Metal Barbie — Cycle Tracker 🤘</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Metal+Mania&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
     --black:#0d0509;
@@ -17,6 +16,8 @@
     --chrome:#f7c9e0;
     --blood:#c2185b;
     --lilac:#b39ddb;
+    --font-metal: Impact, Haettenschweiler, "Arial Narrow", sans-serif-condensed, sans-serif-black, sans-serif;
+    --font-soft: ui-rounded, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   }
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   body{
@@ -25,7 +26,7 @@
       radial-gradient(ellipse at 50% 110%, rgba(179,61,255,.14), transparent 50%),
       var(--black);
     color:var(--softpink);
-    font-family:'Quicksand',sans-serif;
+    font-family:var(--font-soft);
     min-height:100vh;
     display:flex;
     flex-direction:column;
@@ -38,9 +39,11 @@
 
   /* ---------- header ---------- */
   .logo{
-    font-family:'Metal Mania',cursive;
+    font-family:var(--font-metal);
     text-align:center;
-    font-size:38px;
+    font-size:40px;
+    letter-spacing:2px;
+    text-transform:uppercase;
     line-height:1.05;
     margin-top:10px;
     background:linear-gradient(180deg,#fff 0%,var(--pink) 45%,var(--deeppink) 70%,#7a1049 100%);
@@ -66,7 +69,7 @@
     width:100%;
     border:none;
     cursor:pointer;
-    font-family:'Quicksand',sans-serif;
+    font-family:var(--font-soft);
     font-weight:700;
     border-radius:50px;
     padding:20px 24px;
@@ -105,7 +108,7 @@
   /* ---------- calendar ---------- */
   .cal-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
   .cal-top h2{
-    font-family:'Metal Mania',cursive;font-size:26px;font-weight:400;color:var(--pink);
+    font-family:var(--font-metal);font-size:26px;font-weight:400;color:var(--pink);
     text-shadow:0 0 10px rgba(255,79,163,.4);
   }
   .nav-btn{
@@ -155,7 +158,7 @@
   }
   @keyframes pop{from{transform:scale(.85);opacity:0;}to{transform:scale(1);opacity:1;}}
   .modal h3{
-    font-family:'Metal Mania',cursive;font-weight:400;font-size:27px;text-align:center;
+    font-family:var(--font-metal);font-weight:400;font-size:27px;text-align:center;
     color:var(--pink);margin-bottom:6px;text-shadow:0 0 12px rgba(255,79,163,.5);
   }
   .modal .sub{text-align:center;font-size:13px;color:var(--pink);opacity:.8;margin-bottom:18px;}
@@ -170,7 +173,7 @@
   .btn-row{display:flex;flex-direction:column;gap:10px;margin-top:16px;}
   .btn-sm{
     border:1.5px solid var(--hotpink);background:rgba(255,79,163,.1);color:var(--softpink);
-    border-radius:40px;padding:13px;font-size:14.5px;font-weight:700;cursor:pointer;font-family:'Quicksand',sans-serif;
+    border-radius:40px;padding:13px;font-size:14.5px;font-weight:700;cursor:pointer;font-family:var(--font-soft);
   }
   .btn-sm.danger{border-color:#ff5c7a;background:rgba(255,60,90,.12);color:#ffb3c0;}
   .btn-sm.ghost{border-color:rgba(255,143,200,.35);background:transparent;color:var(--pink);}
@@ -183,7 +186,7 @@
   .toast.show{transform:translateX(-50%) translateY(0);}
   .back{
     background:none;border:none;color:var(--pink);font-size:14px;font-weight:700;
-    cursor:pointer;margin-bottom:6px;font-family:'Quicksand',sans-serif;letter-spacing:1px;
+    cursor:pointer;margin-bottom:6px;font-family:var(--font-soft);letter-spacing:1px;
   }
 </style>
 </head>
