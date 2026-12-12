@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Metal Barbie — Cycle Tracker 🤘</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Metal+Mania&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --black:#0d0509;
+    --panel:#1a0b12;
+    --pink:#ff8fc8;
+    --hotpink:#ff4fa3;
+    --deeppink:#e0257f;
+    --softpink:#ffd6ea;
+    --chrome:#f7c9e0;
+    --blood:#c2185b;
+    --lilac:#b39ddb;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{
+    background:
+      radial-gradient(ellipse at 50% -10%, rgba(255,79,163,.28), transparent 55%),
+      radial-gradient(ellipse at 50% 110%, rgba(179,61,255,.14), transparent 50%),
+      var(--black);
+    color:var(--softpink);
+    font-family:'Quicksand',sans-serif;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    user-select:none;
+  }
+  .screen{width:100%;max-width:430px;padding:18px 16px 40px;display:none;animation:fadeIn .35s ease;}
+  .screen.active{display:block;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+
+  /* ---------- header ---------- */
+  .logo{
+    font-family:'Metal Mania',cursive;
+    text-align:center;
+    font-size:38px;
+    line-height:1.05;
+    margin-top:10px;
+    background:linear-gradient(180deg,#fff 0%,var(--pink) 45%,var(--deeppink) 70%,#7a1049 100%);
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 14px rgba(255,79,163,.55));
+    letter-spacing:1px;
+  }
+  .tagline{
+    text-align:center;
+    font-size:12.5px;
+    letter-spacing:3px;
+    text-transform:uppercase;
+    color:var(--pink);
+    opacity:.85;
+    margin:8px 0 4px;
+  }
+  .bolts{ text-align:center; font-size:15px; letter-spacing:6px; margin-bottom:18px; opacity:.9;}
+
+  /* ---------- buttons ---------- */
+  .btn{
+    display:block;
+    width:100%;
+    border:none;
+    cursor:pointer;
+    font-family:'Quicksand',sans-serif;
+    font-weight:700;
+    border-radius:50px;
+    padding:20px 24px;
+    font-size:19px;
+    letter-spacing:1.5px;
+    text-transform:uppercase;
+    margin-bottom:18px;
+    position:relative;
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .btn:active{transform:scale(.97);}
+  .btn-main{
+    color:#fff;
+    background:linear-gradient(160deg,#ff77bd 0%,var(--deeppink) 55%,#8e1254 100%);
+    box-shadow:0 0 0 2.5px var(--chrome), 0 0 0 5px var(--deeppink),
+               0 10px 28px rgba(255,79,163,.45), inset 0 2px 6px rgba(255,255,255,.45);
+    text-shadow:0 2px 6px rgba(90,0,45,.6);
+  }
+  .btn-main.end{background:linear-gradient(160deg,#3a3a3a 0%,#141414 55%,#000 100%);box-shadow:0 0 0 2.5px var(--chrome),0 0 0 5px #333,0 10px 28px rgba(0,0,0,.7),inset 0 2px 6px rgba(255,255,255,.18);}
+  .btn-cal{
+    color:var(--hotpink);
+    background:linear-gradient(160deg,#241018 0%,#120810 100%);
+    box-shadow:0 0 0 2px var(--hotpink), 0 8px 24px rgba(255,79,163,.25), inset 0 1px 4px rgba(255,255,255,.08);
+  }
+  .btn .em{font-size:22px;margin-right:10px;}
+  .spikes{ text-align:center; color:var(--deeppink); letter-spacing:8px; font-size:13px; margin:6px 0 22px;}
+
+  .hint{ text-align:center; font-size:13px; color:var(--pink); opacity:.75; margin-top:6px; line-height:1.5;}
+  .status-pill{
+    text-align:center; margin:2px auto 20px; font-size:13.5px; font-weight:600;
+    display:none; width:fit-content; padding:7px 18px; border-radius:50px;
+    background:rgba(255,79,163,.12); border:1px solid var(--hotpink); color:var(--softpink);
+  }
+  .status-pill.on{display:block;}
+
+  /* ---------- calendar ---------- */
+  .cal-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+  .cal-top h2{
+    font-family:'Metal Mania',cursive;font-size:26px;font-weight:400;color:var(--pink);
+    text-shadow:0 0 10px rgba(255,79,163,.4);
+  }
+  .nav-btn{
+    background:linear-gradient(160deg,#2a1220,#120810);
+    border:1.5px solid var(--hotpink);color:var(--pink);
+    width:44px;height:44px;border-radius:14px;font-size:20px;cursor:pointer;font-weight:700;
+  }
+  .grid-head,.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;}
+  .grid-head div{text-align:center;font-size:11.5px;font-weight:700;color:var(--deeppink);letter-spacing:1px;padding:4px 0;}
+  .day{
+    aspect-ratio:1/1;border-radius:12px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;font-size:14px;font-weight:600;
+    background:rgba(255,255,255,.045);color:var(--softpink);cursor:pointer;position:relative;
+    border:1.5px solid transparent;transition:transform .1s;
+  }
+  .day:active{transform:scale(.9);}
+  .day .dot{position:absolute;bottom:5px;width:5px;height:5px;border-radius:50%;background:var(--chrome);opacity:0;}
+  .day.predicted{border:1.5px dashed var(--hotpink);color:var(--pink);}
+  .day.predicted .dot{opacity:1;}
+  .day.menstrual{background:linear-gradient(160deg,#e0257f,#8e1254);color:#fff;box-shadow:0 0 10px rgba(224,37,127,.5);}
+  .day.follicular{background:rgba(255,143,200,.16);}
+  .day.fertile{background:rgba(255,143,200,.42);color:#fff;}
+  .day.ovulation{background:linear-gradient(160deg,#ff77bd,#ff2f9e);color:#fff;box-shadow:0 0 10px rgba(255,120,190,.6);}
+  .day.luteal{background:rgba(120,80,180,.35);}
+  .day.future{opacity:.5;}
+  .day.other{opacity:.18;pointer-events:none;}
+  .legend{display:flex;flex-wrap:wrap;gap:9px 14px;justify-content:center;margin:18px 0 8px;font-size:11.5px;}
+  .legend span{display:flex;align-items:center;gap:5px;color:var(--pink);}
+  .legend i{width:13px;height:13px;border-radius:4px;display:inline-block;}
+  .lg-m{background:linear-gradient(160deg,#e0257f,#8e1254);}
+  .lg-f{background:rgba(255,143,200,.16);border:1px solid var(--hotpink);}
+  .lg-fe{background:rgba(255,143,200,.42);}
+  .lg-o{background:linear-gradient(160deg,#ff77bd,#ff2f9e);}
+  .lg-l{background:rgba(120,80,180,.35);}
+  .lg-p{background:transparent;border:1.5px dashed var(--hotpink);}
+
+  /* ---------- modal ---------- */
+  .overlay{
+    position:fixed;inset:0;background:rgba(5,0,3,.82);backdrop-filter:blur(4px);
+    display:none;align-items:center;justify-content:center;z-index:50;padding:22px;
+  }
+  .overlay.show{display:flex;}
+  .modal{
+    width:100%;max-width:360px;background:linear-gradient(170deg,#241019,#120710);
+    border:2px solid var(--hotpink);border-radius:24px;padding:26px 22px;
+    box-shadow:0 0 40px rgba(255,79,163,.35);animation:pop .25s ease;
+  }
+  @keyframes pop{from{transform:scale(.85);opacity:0;}to{transform:scale(1);opacity:1;}}
+  .modal h3{
+    font-family:'Metal Mania',cursive;font-weight:400;font-size:27px;text-align:center;
+    color:var(--pink);margin-bottom:6px;text-shadow:0 0 12px rgba(255,79,163,.5);
+  }
+  .modal .sub{text-align:center;font-size:13px;color:var(--pink);opacity:.8;margin-bottom:18px;}
+  .pred-row{
+    background:rgba(255,79,163,.08);border:1px solid rgba(255,79,163,.35);
+    border-radius:16px;padding:13px 15px;margin-bottom:12px;
+  }
+  .pred-row .when{font-size:16.5px;font-weight:700;color:#fff;}
+  .pred-row .ci{font-size:12.5px;color:var(--pink);margin-top:4px;line-height:1.45;}
+  .modal .note{text-align:center;font-size:11.5px;color:var(--pink);opacity:.65;margin-top:10px;line-height:1.5;}
+  .modal .btn{margin:14px 0 0;font-size:15px;padding:14px;}
+  .btn-row{display:flex;flex-direction:column;gap:10px;margin-top:16px;}
+  .btn-sm{
+    border:1.5px solid var(--hotpink);background:rgba(255,79,163,.1);color:var(--softpink);
+    border-radius:40px;padding:13px;font-size:14.5px;font-weight:700;cursor:pointer;font-family:'Quicksand',sans-serif;
+  }
+  .btn-sm.danger{border-color:#ff5c7a;background:rgba(255,60,90,.12);color:#ffb3c0;}
+  .btn-sm.ghost{border-color:rgba(255,143,200,.35);background:transparent;color:var(--pink);}
+  .toast{
+    position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(80px);
+    background:#241019;border:1.5px solid var(--hotpink);color:var(--softpink);
+    padding:12px 22px;border-radius:50px;font-size:14px;font-weight:600;z-index:99;
+    transition:transform .3s ease;white-space:nowrap;box-shadow:0 0 20px rgba(255,79,163,.4);
+  }
+  .toast.show{transform:translateX(-50%) translateY(0);}
+  .back{
+    background:none;border:none;color:var(--pink);font-size:14px;font-weight:700;
+    cursor:pointer;margin-bottom:6px;font-family:'Quicksand',sans-serif;letter-spacing:1px;
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ MAIN MENU ============ -->
+<div class="screen active" id="menuScreen">
+  <div class="logo">Metal Barbie<br>Cycle</div>
+  <div class="tagline">Heavy Metal · Soft Heart</div>
+  <div class="bolts">⚡ 🖤 ⚡ 🎀 🖤 ⚡ 🖤 ⚡</div>
+
+  <div class="status-pill" id="statusPill"></div>
+
+  <button class="btn btn-main" id="mainBtn"><span class="em">🩸</span><span id="mainBtnText">Period Started</span></button>
+  <div class="spikes">⸸ ⸸ ⸸ ⸸ ⸸ ⸸ ⸸</div>
+  <button class="btn btn-cal" id="calBtn"><span class="em">📅</span>Calendar</button>
+
+  <div class="hint" id="menuHint">Log your period and the app predicts<br>your next 2 dates — rock on 🤘</div>
+</div>
+
+<!-- ============ CALENDAR ============ -->
+<div class="screen" id="calScreen">
+  <button class="back" id="backBtn">‹ back</button>
+  <div class="cal-top">
+    <button class="nav-btn" id="prevM">‹</button>
+    <h2 id="monthLabel">Month</h2>
+    <button class="nav-btn" id="nextM">›</button>
+  </div>
+  <div class="grid-head">
+    <div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div><div>SAT</div><div>SUN</div>
+  </div>
+  <div class="grid" id="calGrid"></div>
+  <div class="legend">
+    <span><i class="lg-m"></i>Period</span>
+    <span><i class="lg-f"></i>Follicular</span>
+    <span><i class="lg-fe"></i>Fertile</span>
+    <span><i class="lg-o"></i>Ovulation</span>
+    <span><i class="lg-l"></i>Luteal</span>
+    <span><i class="lg-p"></i>Predicted</span>
+  </div>
+  <div class="hint">Tap any day to add or edit a period 🎀<br>Predicted starts are marked ⚡</div>
+</div>
+
+<!-- ============ POPUP: NEXT 2 PREDICTIONS ============ -->
+<div class="overlay" id="predOverlay">
+  <div class="modal">
+    <h3>Next Gigs ⚡🤘</h3>
+    <div class="sub">Your next 2 predicted period starts</div>
+    <div id="predRows"></div>
+    <div class="note">Ranges are 95% confidence intervals based on your logged cycles. You rock — and so does your body. 🖤</div>
+    <button class="btn btn-main" id="predClose">Rock On 🤘</button>
+  </div>
+</div>
+
+<!-- ============ POPUP: DAY EDITOR ============ -->
+<div class="overlay" id="dayOverlay">
+  <div class="modal">
+    <h3 id="dayTitle">Day</h3>
+    <div class="sub" id="daySub">What happened on this day?</div>
+    <div class="btn-row">
+      <button class="btn-sm" id="setStart">🩸 Period started</button>
+      <button class="btn-sm" id="setEnd">🌸 Period ended</button>
+      <button class="btn-sm danger" id="clearDay">🗑️ Clear this day</button>
+      <button class="btn-sm ghost" id="dayCancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+
+const LS_KEY = "metalBarbieCycle.v1";
+
+let state = { cycles: [] };   // {start:"YYYY-MM-DD", end:"YYYY-MM-DD"|null}
+
+function load(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw) state = JSON.parse(raw);
+  }catch(e){ state = {cycles:[]}; }
+  if(!Array.isArray(state.cycles)) state.cycles = [];
+}
+function save(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+
+/* ---------- date helpers ---------- */
+const MS_DAY = 86400000;
+function parseISO(s){ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); }
+function toISO(dt){ return dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0"); }
+function addDays(dt,n){ return new Date(dt.getFullYear(),dt.getMonth(),dt.getDate()+n); }
+function todayISO(){ return toISO(new Date()); }
+function diffDays(a,b){ return Math.round((parseISO(b)-parseISO(a))/MS_DAY); }
+function fmtLong(s){ return parseISO(s).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}); }
+function fmtShort(s){ return parseISO(s).toLocaleDateString(undefined,{month:"short",day:"numeric"}); }
+
+function sortedCycles(){
+  return state.cycles.slice().sort((a,b)=> a.start < b.start ? -1 : 1);
+}
+function openCycle(){
+  const c = sortedCycles();
+  return c.length && !c[c.length-1].end ? c[c.length-1] : null;
+}
+
+/* ---------- prediction ---------- */
+function cycleStats(){
+  const c = sortedCycles();
+  const lens = [];
+  for(let i=1;i<c.length;i++){
+    const d = diffDays(c[i-1].start, c[i].start);
+    if(d >= 15 && d <= 60) lens.push(d);
+  }
+  if(!lens.length) return null;
+  const mean = lens.reduce((a,b)=>a+b,0)/lens.length;
+  let sd = 0;
+  if(lens.length > 1){
+    sd = Math.sqrt(lens.reduce((a,b)=>a+(b-mean)*(b-mean),0)/(lens.length-1));
+  }
+  // 95% prediction interval for the next observation; floor sd so tiny
+  // samples still give a sensible ±range, and 1 cycle falls back to ±4d
+  const sdUse = lens.length < 2 ? 4 : Math.max(sd, 2);
+  const margin = 1.96 * sdUse;
+  return { mean: Math.round(mean*10)/10, margin: Math.round(margin*10)/10 };
+}
+
+// predicted starts (mean & margin), chained forward forever from last known start
+function predictions(){
+  const c = sortedCycles();
+  if(!c.length) return [];
+  const st = cycleStats();
+  const mean = st ? st.mean : 28;
+  const margin = st ? st.margin : 8;
+  let base = parseISO(c[c.length-1].start);
+  const out = [];
+  for(let k=1;k<=24;k++){
+    const start = addDays(base, Math.round(mean*k));
+    out.push({
+      start: toISO(start),
+      lower: toISO(addDays(start, -Math.round(margin))),
+      upper: toISO(addDays(start,  Math.round(margin)))
+    });
+  }
+  return out;
+}
+
+/* ---------- screens ---------- */
+const $ = id => document.getElementById(id);
+function show(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  $(id).classList.add("active");
+}
+
+function refreshMenu(){
+  const open = openCycle();
+  if(open){
+    $("mainBtnText").textContent = "Period Ended";
+    $("mainBtn").querySelector(".em").textContent = "🌸";
+    $("mainBtn").classList.add("end");
+    const dayN = diffDays(open.start, todayISO())+1;
+    $("statusPill").textContent = "🩸 Day " + dayN + " of your period — you badass";
+    $("statusPill").classList.add("on");
+    $("menuHint").innerHTML = "Tap <b>Period Ended</b> when it's over —<br>we'll predict your next 2 dates ⚡";
+  }else{
+    $("mainBtnText").textContent = "Period Started";
+    $("mainBtn").querySelector(".em").textContent = "🩸";
+    $("mainBtn").classList.remove("end");
+    $("statusPill").classList.remove("on");
+    $("menuHint").innerHTML = "Log your period and the app predicts<br>your next 2 dates — rock on 🤘";
+  }
+}
+
+$("mainBtn").addEventListener("click", ()=>{
+  const open = openCycle();
+  if(!open){
+    // close any accidental previous open period before today
+    const c = sortedCycles();
+    if(c.length && !c[c.length-1].end && c[c.length-1].start !== todayISO()){
+      c[c.length-1].end = toISO(addDays(parseISO(todayISO()),-1));
+    }
+    state.cycles.push({start: todayISO(), end: null});
+    save(); refreshMenu();
+    toast("Period started 🩸 Stay strong 🤘");
+  }else{
+    if(todayISO() < open.start){ toast("Start date is in the future — fix it in the calendar"); return; }
+    open.end = todayISO();
+    save();
+    const preds = predictions().slice(0,2);
+    refreshMenu();
+    showPredictions(preds);
+  }
+});
+
+$("calBtn").addEventListener("click", ()=>{ viewYear = new Date().getFullYear(); viewMonth = new Date().getMonth(); renderCal(); show("calScreen"); });
+$("backBtn").addEventListener("click", ()=>{ refreshMenu(); show("menuScreen"); });
+
+/* ---------- predictions popup ---------- */
+function showPredictions(preds){
+  const box = $("predRows");
+  box.innerHTML = "";
+  if(!preds.length){
+    box.innerHTML = '<div class="pred-row"><div class="when">Log 1 period first 🎀</div><div class="ci">Once a period ends, predictions appear here.</div></div>';
+  }
+  preds.forEach((p,i)=>{
+    const row = document.createElement("div");
+    row.className = "pred-row";
+    row.innerHTML =
+      '<div class="when">⚡ '+(i===1?"2nd":"1st")+': '+fmtLong(p.start)+'</div>'+
+      '<div class="ci">Likely between '+fmtShort(p.lower)+' and '+fmtShort(p.upper)+' <br>(95% confidence)</div>';
+    box.appendChild(row);
+  });
+  $("predOverlay").classList.add("show");
+}
+$("predClose").addEventListener("click", ()=>$("predOverlay").classList.remove("show"));
+
+/* ---------- calendar ---------- */
+let viewYear, viewMonth, selectedDay = null;
+
+function renderCal(){
+  const label = new Date(viewYear, viewMonth, 1)
+    .toLocaleDateString(undefined,{month:"long",year:"numeric"});
+  $("monthLabel").textContent = label;
+
+  const grid = $("calGrid");
+  grid.innerHTML = "";
+  const first = new Date(viewYear, viewMonth, 1);
+  let startOffset = (first.getDay()+6)%7;   // Monday-first
+  const gridStart = addDays(first, -startOffset);
+  const preds = predictions();
+  const t = todayISO();
+
+  // map phases
+  const phaseOf = {};   // iso -> phase string
+  const cyc = sortedCycles();
+  cyc.forEach((c,i)=>{
+    const nextStart = i+1 < cyc.length ? cyc[i+1].start : (preds[0] ? preds[0].start : null);
+    const end = c.end || (nextStart ? toISO(addDays(parseISO(nextStart),-1)) : c.start);
+    for(let d=parseISO(c.start); toISO(d) <= end; d=addDays(d,1)) phaseOf[toISO(d)] = "menstrual";
+    if(nextStart){
+      const len = diffDays(c.start, nextStart);
+      const ov = Math.round(len*0.5);
+      for(let d=ov-2; d<=ov+2; d++){
+        if(d>diffDays(c.start,end) && d<len) phaseOf[toISO(addDays(parseISO(c.start),d))] = d===ov ? "ovulation" : "fertile";
+      }
+      for(let d=ov+3; d<len; d++) phaseOf[toISO(addDays(parseISO(c.start),d))] = "luteal";
+      for(let d=diffDays(c.start,end)+1; d<ov-2; d++) phaseOf[toISO(addDays(parseISO(c.start),d))] = "follicular";
+    }
+  });
+  const predSet = {}; preds.forEach(p=>predSet[p.start]=true);
+
+  for(let i=0;i<42;i++){
+    const d = addDays(gridStart,i);
+    const iso = toISO(d);
+    const cell = document.createElement("div");
+    cell.className = "day";
+    cell.textContent = d.getDate();
+    cell.dataset.iso = iso;
+    if(d.getMonth() !== viewMonth) cell.classList.add("other");
+    else{
+      if(predSet[iso]){
+        cell.classList.add("predicted");
+        const dot = document.createElement("span"); dot.className="dot"; cell.appendChild(dot);
+      }
+      else if(phaseOf[iso]) cell.classList.add(phaseOf[iso]);
+      else if(iso > t) cell.classList.add("future");
+      cell.addEventListener("click", ()=>openDayEditor(iso));
+    }
+    grid.appendChild(cell);
+  }
+}
+$("prevM").addEventListener("click", ()=>{ viewMonth--; if(viewMonth<0){viewMonth=11;viewYear--;} renderCal(); });
+$("nextM").addEventListener("click", ()=>{ viewMonth++; if(viewMonth>11){viewMonth=0;viewYear++;} renderCal(); });
+
+/* ---------- day editor ---------- */
+function openDayEditor(iso){
+  selectedDay = iso;
+  $("dayTitle").textContent = fmtLong(iso);
+  const cyc = sortedCycles();
+  let sub = "What happened on this day?";
+  if(cyc.some(c=>c.start===iso)) sub = "This is a logged period start.";
+  else if(cyc.some(c=>c.end===iso)) sub = "This is a logged period end.";
+  $("daySub").textContent = sub;
+  $("dayOverlay").classList.add("show");
+}
+$("dayCancel").addEventListener("click", ()=>$("dayOverlay").classList.remove("show"));
+
+$("setStart").addEventListener("click", ()=>{
+  const iso = selectedDay;
+  const c = sortedCycles();
+  // close an open period that would overlap
+  if(c.length && !c[c.length-1].end && c[c.length-1].start < iso){
+    c[c.length-1].end = toISO(addDays(parseISO(iso),-1));
+  }
+  const existing = c.find(x=>x.start===iso);
+  if(!existing) state.cycles.push({start:iso, end:null});
+  save(); closeModalRefresh();
+  toast("Period start saved 🩸");
+});
+
+$("setEnd").addEventListener("click", ()=>{
+  const iso = selectedDay;
+  const c = sortedCycles();
+  // end the most recent cycle that starts on or before this day
+  let target = null;
+  for(let i=c.length-1;i>=0;i--){ if(c[i].start <= iso){ target = c[i]; break; } }
+  if(!target || target.start === iso){ toast("A period can't end the day it starts"); return; }
+  target.end = iso;
+  save(); closeModalRefresh();
+  const preds = predictions().slice(0,2);
+  showPredictions(preds);
+});
+
+$("clearDay").addEventListener("click", ()=>{
+  const iso = selectedDay;
+  const before = state.cycles.length;
+  state.cycles = state.cycles.filter(c => c.start !== iso && c.end !== iso);
+  if(state.cycles.length === before){ toast("Nothing logged on this day"); return; }
+  save(); closeModalRefresh();
+  toast("Entry removed 🗑️");
+});
+
+function closeModalRefresh(){
+  $("dayOverlay").classList.remove("show");
+  renderCal();
+}
+
+/* ---------- toast ---------- */
+let toastTimer;
+function toast(msg){
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove("show"), 2400);
+}
+
+/* ---------- init ---------- */
+load();
+refreshMenu();
+</script>
+</body>
+</html>
