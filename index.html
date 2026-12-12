@@ -104,6 +104,16 @@
     background:rgba(255,79,163,.12); border:1px solid var(--hotpink); color:var(--softpink);
   }
   .status-pill.on{display:block;}
+  .raining{display:none;text-align:center;margin:-4px 0 18px;}
+  .raining.on{display:block;animation:fadeIn .4s ease;}
+  .rain-title{
+    font-family:var(--font-metal);font-size:30px;letter-spacing:3px;text-transform:uppercase;
+    background:linear-gradient(180deg,#ff5c8a 0%,#c2185b 55%,#7a0d3a 100%);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 14px rgba(255,60,120,.55));
+  }
+  .lyric{font-size:15px;font-weight:600;font-style:italic;color:#fff;line-height:1.45;margin-top:8px;text-shadow:0 0 10px rgba(255,79,163,.4);}
+  .lyric-src{font-size:11.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--pink);opacity:.8;margin-top:5px;}
 
   /* ---------- calendar ---------- */
   .cal-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
@@ -126,8 +136,9 @@
   }
   .day:active{transform:scale(.9);}
   .day .dot{position:absolute;bottom:5px;width:5px;height:5px;border-radius:50%;background:var(--chrome);opacity:0;}
-  .day.predicted{border:1.5px dashed var(--hotpink);color:var(--pink);}
+  .day.predicted{border:1.5px dashed var(--hotpink);color:var(--pink);box-shadow:0 0 10px rgba(255,79,163,.35);}
   .day.predicted .dot{opacity:1;}
+  .day.predicted-window{border:1.5px dashed rgba(255,79,163,.4);color:var(--pink);opacity:.85;}
   .day.menstrual{background:linear-gradient(160deg,#e0257f,#8e1254);color:#fff;box-shadow:0 0 10px rgba(224,37,127,.5);}
   .day.follicular{background:rgba(255,143,200,.16);}
   .day.fertile{background:rgba(255,143,200,.42);color:#fff;}
@@ -144,6 +155,7 @@
   .lg-o{background:linear-gradient(160deg,#ff77bd,#ff2f9e);}
   .lg-l{background:rgba(120,80,180,.35);}
   .lg-p{background:transparent;border:1.5px dashed var(--hotpink);}
+  .lg-pw{background:transparent;border:1.5px dashed rgba(255,79,163,.4);}
 
   /* ---------- modal ---------- */
   .overlay{
@@ -200,6 +212,12 @@
 
   <div class="status-pill" id="statusPill"></div>
 
+  <div class="raining" id="rainingBlood">
+    <div class="rain-title">☔ Raining Blood ☔</div>
+    <div class="lyric" id="lyricText"></div>
+    <div class="lyric-src" id="lyricSrc"></div>
+  </div>
+
   <button class="btn btn-main" id="mainBtn"><span class="em">🩸</span><span id="mainBtnText">Period Started</span></button>
   <div class="spikes">⸸ ⸸ ⸸ ⸸ ⸸ ⸸ ⸸</div>
   <button class="btn btn-cal" id="calBtn"><span class="em">📅</span>Calendar</button>
@@ -225,7 +243,8 @@
     <span><i class="lg-fe"></i>Fertile</span>
     <span><i class="lg-o"></i>Ovulation</span>
     <span><i class="lg-l"></i>Luteal</span>
-    <span><i class="lg-p"></i>Predicted</span>
+    <span><i class="lg-p"></i>Predicted start</span>
+    <span><i class="lg-pw"></i>95% window</span>
   </div>
   <div class="hint">Tap any day to add or edit a period 🎀<br>Predicted starts are marked ⚡</div>
 </div>
@@ -339,6 +358,31 @@ function show(id){
   $(id).classList.add("active");
 }
 
+const LYRICS = [
+  ["Raining blood from a lacerated sky", "Slayer · Raining Blood"],
+  ["Wait and bleed", "Slipknot · Wait and Bleed"],
+  ["Bleed it out", "Linkin Park · Bleed It Out"],
+  ["I'm dying too, I'm bleeding me", "Metallica · Bleeding Me"],
+  ["We're blood brothers", "Iron Maiden · Blood Brothers"],
+  ["He is the painkiller", "Judas Priest · Painkiller"],
+  ["Kickstart my heart", "Mötley Crüe · Kickstart My Heart"],
+  ["Bloodbath in paradise", "Ozzy Osbourne · Bloodbath in Paradise"],
+  ["A little piece of heaven", "Avenged Sevenfold · A Little Piece of Heaven"],
+  ["Walk with me in hell", "Lamb of God · Walk With Me in Hell"],
+  ["Down with the sickness", "Disturbed · Down With the Sickness"],
+  ["Mein Herz brennt — my heart burns", "Rammstein · Mein Herz Brennt"],
+  ["Love bites... so do I", "Halestorm · Love Bites (So Do I)"],
+  ["We're not gonna take it", "Twisted Sister · We're Not Gonna Take It"],
+  ["Through the fire and flames", "DragonForce · Through the Fire and Flames"],
+  ["Bloody kisses", "Type O Negative · Bloody Kisses"]
+];
+
+function pickLyric(){
+  const [quote, source] = LYRICS[Math.floor(Math.random()*LYRICS.length)];
+  $("lyricText").textContent = "\u201C" + quote + "\u201D";
+  $("lyricSrc").textContent = "\u2014 " + source;
+}
+
 function refreshMenu(){
   const open = openCycle();
   if(open){
@@ -348,12 +392,15 @@ function refreshMenu(){
     const dayN = diffDays(open.start, todayISO())+1;
     $("statusPill").textContent = "🩸 Day " + dayN + " of your period — you badass";
     $("statusPill").classList.add("on");
+    $("rainingBlood").classList.add("on");
+    pickLyric();
     $("menuHint").innerHTML = "Tap <b>Period Ended</b> when it's over —<br>we'll predict your next 2 dates ⚡";
   }else{
     $("mainBtnText").textContent = "Period Started";
     $("mainBtn").querySelector(".em").textContent = "🩸";
     $("mainBtn").classList.remove("end");
     $("statusPill").classList.remove("on");
+    $("rainingBlood").classList.remove("on");
     $("menuHint").innerHTML = "Log your period and the app predicts<br>your next 2 dates — rock on 🤘";
   }
 }
@@ -434,7 +481,12 @@ function renderCal(){
       for(let d=diffDays(c.start,end)+1; d<ov-2; d++) phaseOf[toISO(addDays(parseISO(c.start),d))] = "follicular";
     }
   });
-  const predSet = {}; preds.forEach(p=>predSet[p.start]=true);
+  const predSet = {};
+  const predWin = {};
+  preds.forEach(p=>{
+    predSet[p.start] = true;
+    for(let d=parseISO(p.lower); toISO(d) <= p.upper; d=addDays(d,1)) predWin[toISO(d)] = true;
+  });
 
   for(let i=0;i<42;i++){
     const d = addDays(gridStart,i);
@@ -449,6 +501,7 @@ function renderCal(){
         cell.classList.add("predicted");
         const dot = document.createElement("span"); dot.className="dot"; cell.appendChild(dot);
       }
+      else if(predWin[iso]) cell.classList.add("predicted-window");
       else if(phaseOf[iso]) cell.classList.add(phaseOf[iso]);
       else if(iso > t) cell.classList.add("future");
       cell.addEventListener("click", ()=>openDayEditor(iso));
