@@ -336,6 +336,12 @@ function addDays(dt,n){ return new Date(dt.getFullYear(),dt.getMonth(),dt.getDat
 function todayISO(){ return toISO(new Date()); }
 function diffDays(a,b){ return Math.round((parseISO(b)-parseISO(a))/MS_DAY); }
 function fmtLong(s){ return parseISO(s).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}); }
+function fmtLongY(s){
+  const dt = parseISO(s);
+  const opts = {weekday:"short",month:"short",day:"numeric"};
+  if(dt.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+  return dt.toLocaleDateString(undefined, opts);
+}
 function fmtShort(s){ return parseISO(s).toLocaleDateString(undefined,{month:"short",day:"numeric"}); }
 
 function sortedCycles(){
@@ -784,8 +790,8 @@ function resolveYears(items, text){
   });
   if(!dates.length || yearFound) return dates.sort((a,b)=>a-b);
   const today = new Date(); today.setHours(0,0,0,0);
-  const maxD = new Date(Math.max.apply(null, dates));
-  if(maxD > addDays(today, 10)) dates = dates.map(dt => new Date(dt.getFullYear()-1, dt.getMonth(), dt.getDate()));
+  const limit = addDays(today, 10);
+  dates = dates.map(dt => dt > limit ? new Date(dt.getFullYear()-1, dt.getMonth(), dt.getDate()) : dt);
   return dates.sort((a,b)=>a-b);
 }
 
@@ -840,7 +846,7 @@ function dateStepper(row, which){
   const lbl = document.createElement("span"); lbl.className = "imp-kind"; lbl.textContent = which;
   const minus = mkStep("\u2212"), plus = mkStep("+");
   const val = document.createElement("span"); val.className = "val";
-  const paint = () => { val.textContent = row[which] ? fmtLong(row[which]) : "\u2014 none \u2014"; };
+  const paint = () => { val.textContent = row[which] ? fmtLongY(row[which]) : "\u2014 none \u2014"; };
   minus.addEventListener("click", () => { if(row[which]){ row[which] = toISO(addDays(parseISO(row[which]), -1)); paint(); } });
   plus.addEventListener("click", () => {
     if(row[which]) row[which] = toISO(addDays(parseISO(row[which]), 1));
