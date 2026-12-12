@@ -153,6 +153,8 @@
   }
   .day:active{transform:scale(.9);}
   .day .dot{position:absolute;bottom:5px;width:5px;height:5px;border-radius:50%;background:var(--chrome);opacity:0;}
+  .day.today{border:1.5px solid var(--chrome);box-shadow:0 0 10px rgba(247,201,224,.45);}
+  .day .tmark{position:absolute;bottom:1px;left:0;right:0;text-align:center;font-size:9px;line-height:1;}
   .day.predicted{border:1.5px dashed var(--hotpink);color:var(--pink);box-shadow:0 0 10px rgba(255,79,163,.35);}
   .day.predicted .dot{opacity:1;}
   .day.predicted-window{border:1.5px dashed rgba(255,79,163,.4);color:var(--pink);opacity:.85;}
@@ -531,6 +533,11 @@ function renderCal(){
     cell.dataset.iso = iso;
     if(d.getMonth() !== viewMonth) cell.classList.add("other");
     else{
+      if(iso === t){
+        cell.classList.add("today");
+        const tm = document.createElement("span"); tm.className = "tmark"; tm.textContent = "🤘";
+        cell.appendChild(tm);
+      }
       if(predSet[iso]){
         cell.classList.add("predicted");
         const dot = document.createElement("span"); dot.className="dot"; cell.appendChild(dot);
