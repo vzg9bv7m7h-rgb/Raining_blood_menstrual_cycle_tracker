@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src blob:; base-uri 'none'; form-action 'none'">
 <title>Metal Barbie — Cycle Tracker 🤘</title>
 <style>
   :root{
@@ -94,6 +94,23 @@
     background:linear-gradient(160deg,#241018 0%,#120810 100%);
     box-shadow:0 0 0 2px var(--hotpink), 0 8px 24px rgba(255,79,163,.25), inset 0 1px 4px rgba(255,255,255,.08);
   }
+  .btn-imp{
+    color:var(--pink);
+    background:linear-gradient(160deg,#1c0d15 0%,#0f0710 100%);
+    box-shadow:0 0 0 1.5px rgba(255,79,163,.55), 0 6px 18px rgba(0,0,0,.5), inset 0 1px 4px rgba(255,255,255,.06);
+    padding:15px 24px;font-size:15.5px;
+  }
+  .prog{height:10px;border-radius:50px;background:rgba(255,79,163,.15);overflow:hidden;margin:14px 0 6px;display:none;}
+  .prog.on{display:block;}
+  .prog i{display:block;height:100%;width:0%;border-radius:50px;background:linear-gradient(90deg,var(--hotpink),var(--deeppink));transition:width .3s;}
+  .imp-row{background:rgba(255,79,163,.07);border:1px solid rgba(255,79,163,.3);border-radius:14px;padding:10px 12px;margin-bottom:10px;}
+  .imp-label{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--deeppink);font-weight:700;}
+  .imp-date{display:flex;align-items:center;gap:8px;margin-top:8px;}
+  .imp-kind{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--pink);width:44px;font-weight:700;}
+  .imp-date .val{font-size:14.5px;font-weight:700;color:#fff;flex:1;text-align:center;}
+  .step{width:36px;height:36px;min-width:36px;border-radius:12px;border:1.5px solid var(--hotpink);background:rgba(255,79,163,.12);color:var(--softpink);font-size:17px;font-weight:700;cursor:pointer;}
+  .step.clear{border-color:rgba(255,92,122,.7);color:#ffb3c0;}
+  .imp-del{width:100%;margin-top:8px;border:none;background:none;color:#ff8ba0;font-size:12px;font-weight:700;cursor:pointer;letter-spacing:1px;text-transform:uppercase;}
   .btn .em{font-size:22px;margin-right:10px;}
   .spikes{ text-align:center; color:var(--deeppink); letter-spacing:8px; font-size:13px; margin:6px 0 22px;}
 
@@ -221,6 +238,8 @@
   <button class="btn btn-main" id="mainBtn"><span class="em">🩸</span><span id="mainBtnText">Period Started</span></button>
   <div class="spikes">⸸ ⸸ ⸸ ⸸ ⸸ ⸸ ⸸</div>
   <button class="btn btn-cal" id="calBtn"><span class="em">📅</span>Calendar</button>
+  <button class="btn btn-imp" id="importBtn"><span class="em">📥</span>Import from screenshot</button>
+  <input type="file" id="importFile" accept="image/*" style="display:none">
 
   <div class="hint" id="menuHint">Log your period and the app predicts<br>your next 2 dates — rock on 🤘</div>
 </div>
@@ -271,6 +290,20 @@
       <button class="btn-sm danger" id="clearDay">🗑️ Clear this day</button>
       <button class="btn-sm ghost" id="dayCancel">Cancel</button>
     </div>
+  </div>
+</div>
+
+<!-- ============ POPUP: IMPORT ============ -->
+<div class="overlay" id="importOverlay">
+  <div class="modal">
+    <h3 id="impTitle">Import 📥</h3>
+    <div class="sub" id="importSub"></div>
+    <div class="prog" id="impProg"><i id="impBar"></i></div>
+    <div id="importRows"></div>
+    <button class="btn-sm" id="impAddRow" style="display:none">+ Add another cycle</button>
+    <button class="btn btn-main" id="importOk" style="display:none">OK — add these 🤘</button>
+    <button class="btn-sm ghost" id="importCancel">Cancel</button>
+    <div class="note">Reading happens on your phone — the screenshot never leaves it. First use downloads the OCR engine once (needs internet that one time only).</div>
   </div>
 </div>
 
@@ -564,6 +597,263 @@ function closeModalRefresh(){
   $("dayOverlay").classList.remove("show");
   renderCal();
 }
+
+/* ---------- import from screenshot ---------- */
+const IMP_CDN = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+let importState = [];
+
+function loadTesseract(){
+  return new Promise((res,rej)=>{
+    if(window.Tesseract) return res();
+    const s = document.createElement("script");
+    s.src = IMP_CDN;
+    s.onload = res;
+    s.onerror = () => rej(new Error("offline"));
+    document.head.appendChild(s);
+  });
+}
+
+function fileToImage(file){
+  return new Promise((res,rej)=>{
+    const r = new FileReader();
+    r.onload = () => { const img = new Image(); img.onload = ()=>res(img); img.onerror = rej; img.src = r.result; };
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+function preprocess(img){
+  const longest = Math.max(img.width, img.height);
+  let scale = 1;
+  if(longest < 1000) scale = 1000/longest;
+  if(longest*scale > 1800) scale = 1800/longest;
+  const w = Math.round(img.width*scale), h = Math.round(img.height*scale);
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(img, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h);
+  for(let i=0;i<d.data.length;i+=4){
+    const g = 0.299*d.data[i] + 0.587*d.data[i+1] + 0.114*d.data[i+2];
+    const v = Math.max(0, Math.min(255, (g-128)*1.35 + 128 + 35));
+    d.data[i] = d.data[i+1] = d.data[i+2] = v;
+  }
+  ctx.putImageData(d, 0, 0);
+  return c;
+}
+
+async function ocrImage(file, onStatus){
+  const img = await fileToImage(file);
+  const canvas = preprocess(img);
+  const worker = await Tesseract.createWorker("eng", 1, {
+    logger: m => { if(onStatus) onStatus(m.status, m.progress || 0); }
+  });
+  const { data } = await worker.recognize(canvas);
+  await worker.terminate();
+  return data.text;
+}
+
+const MONTHS = {
+  jan:0, januari:0, january:0, januar:0,
+  feb:1, februari:1, february:1, februar:1,
+  maa:2, maart:2, mar:2, march:2, märz:2, marz:2,
+  apr:3, april:3,
+  mei:4, may:4, mai:4,
+  jun:5, juni:5, june:5,
+  jul:6, juli:6, july:6,
+  aug:7, august:7, augustus:7,
+  sep:8, sept:8, september:8,
+  okt:9, oktober:9, oct:9, october:9,
+  nov:10, november:10,
+  dec:11, december:11, dez:11, dezember:11
+};
+
+function monthFromName(name){
+  const n = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if(MONTHS[n] !== undefined) return MONTHS[n];
+  if(n.length > 3 && MONTHS[n.slice(0,3)] !== undefined) return MONTHS[n.slice(0,3)];
+  return null;
+}
+
+function extractDates(text){
+  const items = [];
+  let m;
+  const dayFirst = /(\d{1,2})(?:st|nd|rd|th|e|de)?\s+(?:de\s+|van\s+)?([A-Za-zÀ-ÿ]{3,12})\b\.?/g;
+  while((m = dayFirst.exec(text))){
+    const day = parseInt(m[1],10), mon = monthFromName(m[2]);
+    if(day >= 1 && day <= 31 && mon !== null) items.push({d:day, m:mon});
+  }
+  const monthFirst = /\b([A-Za-zÀ-ÿ]{3,12})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:dagen|dag|days|uur|uren|hrs|hours|min|maanden|months|jaren|years|%))/gi;
+  while((m = monthFirst.exec(text))){
+    const mon = monthFromName(m[1]), day = parseInt(m[2],10);
+    if(mon !== null && day >= 1 && day <= 31) items.push({d:day, m:mon});
+  }
+  const numeric = /\b(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?\b/g;
+  while((m = numeric.exec(text))){
+    let day = parseInt(m[1],10), mon = parseInt(m[2],10) - 1;
+    if(day > 12 && mon+1 <= 12){} else if(mon+1 > 12 && day <= 12){ const t=day; day=mon+1; mon=t-1; }
+    if(day >= 1 && day <= 31 && mon >= 0 && mon <= 11) items.push({d:day, m:mon, y: m[3] ? (m[3].length===2 ? 2000+parseInt(m[3],10) : parseInt(m[3],10)) : null});
+  }
+  const seen = {};
+  return items.filter(it => { const k = it.d+"-"+it.m; if(seen[k]) return false; seen[k]=1; return true; });
+}
+
+function resolveYears(items, text){
+  const ym = text.match(/\b(20\d{2})\b/);
+  const yearFound = !!ym;
+  const year = ym ? parseInt(ym[1],10) : new Date().getFullYear();
+  let dates = [];
+  items.forEach(it => {
+    const dim = new Date(year, it.m+1, 0).getDate();
+    const y = it.y || year;
+    if(it.d <= dim) dates.push(new Date(y, it.m, it.d));
+  });
+  if(!dates.length || yearFound) return dates.sort((a,b)=>a-b);
+  const today = new Date(); today.setHours(0,0,0,0);
+  const maxD = new Date(Math.max.apply(null, dates));
+  if(maxD > addDays(today, 10)) dates = dates.map(dt => new Date(dt.getFullYear()-1, dt.getMonth(), dt.getDate()));
+  return dates.sort((a,b)=>a-b);
+}
+
+function groupCycles(ds){
+  const rows = [];
+  let i = 0;
+  while(i < ds.length){
+    if(i+1 < ds.length){
+      const gap = (ds[i+1] - ds[i]) / MS_DAY;
+      if(gap <= 12){
+        let end = ds[i+1];
+        if(end < ds[i]) end = new Date(end.getFullYear()+1, end.getMonth(), end.getDate());
+        rows.push({start: toISO(ds[i]), end: toISO(end)});
+        i += 2;
+        continue;
+      }
+    }
+    rows.push({start: toISO(ds[i]), end: null});
+    i += 1;
+  }
+  return rows;
+}
+
+function openImportLoading(){
+  $("impTitle").textContent = "Import 📥";
+  $("importSub").textContent = "Reading your screenshot...";
+  $("impProg").classList.add("on");
+  $("impBar").style.width = "0%";
+  $("importRows").innerHTML = "";
+  $("impAddRow").style.display = "none";
+  $("importOk").style.display = "none";
+  $("importOverlay").classList.add("show");
+}
+
+function showImportMsg(msg){
+  $("importSub").textContent = msg;
+  $("impProg").classList.remove("on");
+  $("importRows").innerHTML = "";
+  $("impAddRow").style.display = "none";
+  $("importOk").style.display = "none";
+}
+
+function mkStep(label, cls){
+  const b = document.createElement("button");
+  b.className = "step" + (cls ? " "+cls : "");
+  b.textContent = label;
+  return b;
+}
+
+function dateStepper(row, which){
+  const wrap = document.createElement("div"); wrap.className = "imp-date";
+  const lbl = document.createElement("span"); lbl.className = "imp-kind"; lbl.textContent = which;
+  const minus = mkStep("\u2212"), plus = mkStep("+");
+  const val = document.createElement("span"); val.className = "val";
+  const paint = () => { val.textContent = row[which] ? fmtLong(row[which]) : "\u2014 none \u2014"; };
+  minus.addEventListener("click", () => { if(row[which]){ row[which] = toISO(addDays(parseISO(row[which]), -1)); paint(); } });
+  plus.addEventListener("click", () => {
+    if(row[which]) row[which] = toISO(addDays(parseISO(row[which]), 1));
+    else row[which] = toISO(addDays(parseISO(row.start), 4));
+    paint();
+  });
+  wrap.appendChild(lbl); wrap.appendChild(minus); wrap.appendChild(val);
+  if(which === "end"){
+    const clear = mkStep("\u2715", "clear");
+    clear.addEventListener("click", () => { row.end = null; paint(); });
+    wrap.appendChild(clear);
+  }
+  wrap.appendChild(plus);
+  paint();
+  return wrap;
+}
+
+function renderImportRows(){
+  $("importSub").textContent = "Are these the dates you want to add?";
+  $("impProg").classList.remove("on");
+  $("impAddRow").style.display = "block";
+  $("importOk").style.display = "block";
+  const box = $("importRows"); box.innerHTML = "";
+  importState.forEach((row, idx) => {
+    const div = document.createElement("div"); div.className = "imp-row";
+    const lab = document.createElement("div"); lab.className = "imp-label";
+    lab.textContent = "Cycle " + (idx+1) + (row.end ? " \u00b7 " + diffDays(row.start,row.end)+1 + " days" : "");
+    div.appendChild(lab);
+    div.appendChild(dateStepper(row, "start"));
+    div.appendChild(dateStepper(row, "end"));
+    const del = document.createElement("button"); del.className = "imp-del"; del.textContent = "\u2715 remove this cycle";
+    del.addEventListener("click", () => {
+      importState.splice(idx,1);
+      if(!importState.length) showImportMsg("Nothing left to add \ud83e\udd40");
+      else renderImportRows();
+    });
+    div.appendChild(del);
+    box.appendChild(div);
+  });
+}
+
+$("importBtn").addEventListener("click", () => $("importFile").click());
+
+$("importFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if(!f) return;
+  openImportLoading();
+  try{
+    await loadTesseract();
+    const text = await ocrImage(f, (status, p) => {
+      $("importSub").textContent = status === "recognizing text" ? "Reading your screenshot... " + Math.round(p*100) + "%" : "Preparing the reader...";
+      $("impBar").style.width = Math.round(p*100) + "%";
+    });
+    importState = groupCycles(resolveYears(extractDates(text), text));
+    if(!importState.length){
+      showImportMsg("No dates found \ud83e\udd40 Try a brighter screenshot where the dates are clearly visible.");
+      return;
+    }
+    renderImportRows();
+  }catch(err){
+    showImportMsg("Couldn't read the screenshot \ud83e\udd40 Connect to the internet once so the app can fetch its reader, then try again.");
+  }
+});
+
+$("impAddRow").addEventListener("click", () => {
+  importState.push({start: todayISO(), end: null});
+  renderImportRows();
+});
+
+$("importOk").addEventListener("click", () => {
+  let added = 0, updated = 0;
+  importState.forEach(r => {
+    const ex = state.cycles.find(c => c.start === r.start);
+    if(ex){ if(r.end && ex.end !== r.end){ ex.end = r.end; updated++; } }
+    else { state.cycles.push({start: r.start, end: r.end || null}); added++; }
+  });
+  importState = [];
+  save();
+  $("importOverlay").classList.remove("show");
+  refreshMenu();
+  toast(added+updated ? "Imported " + (added+updated) + " cycle" + (added+updated>1?"s":"") + " \ud83e\udd18" : "Nothing new to add");
+});
+
+$("importCancel").addEventListener("click", () => {
+  importState = [];
+  $("importOverlay").classList.remove("show");
+});
 
 /* ---------- toast ---------- */
 let toastTimer;
