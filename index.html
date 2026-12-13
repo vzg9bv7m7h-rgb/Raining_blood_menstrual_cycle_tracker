@@ -968,7 +968,7 @@ load();
 refreshMenu();
 // refresh the day counter when the app is reopened from the home screen
 document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) refreshAll(); });
-if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(e => console.warn("Offline mode unavailable:", e));
 </script>
 </body>
 </html>

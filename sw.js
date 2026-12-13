@@ -1,5 +1,5 @@
 // Offline support. Only caches the app itself and the pinned OCR files; never touches cycle data.
-const CACHE = "mbc-v2";
+const CACHE = "mbc-v3";
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(["./", "index.html"])).then(() => self.skipWaiting()));
 });
