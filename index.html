@@ -328,6 +328,20 @@ function load(){
 }
 function save(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
 
+function sanitize(){
+  const t = todayISO();
+  const clean = [];
+  let changed = false;
+  (state.cycles || []).forEach(c => {
+    if(!c || !c.start){ changed = true; return; }
+    if(c.start > t){ changed = true; return; }
+    if(c.end && c.end > t){ c.end = null; changed = true; }
+    if(c.end && c.end < c.start){ c.end = null; changed = true; }
+    clean.push(c);
+  });
+  if(changed){ state.cycles = clean; save(); }
+}
+
 /* ---------- date helpers ---------- */
 const MS_DAY = 86400000;
 function parseISO(s){ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); }
@@ -348,7 +362,7 @@ function sortedCycles(){
   return state.cycles.slice().sort((a,b)=> a.start < b.start ? -1 : 1);
 }
 function openCycle(){
-  const c = sortedCycles();
+  const c = sortedCycles().filter(x => x.start <= todayISO());
   return c.length && !c[c.length-1].end ? c[c.length-1] : null;
 }
 
@@ -448,6 +462,7 @@ function refreshMenu(){
 }
 
 $("mainBtn").addEventListener("click", ()=>{
+  sanitize();
   const open = openCycle();
   if(!open){
     // close any accidental previous open period before today
@@ -921,7 +936,7 @@ $("impAddRow").addEventListener("click", () => {
 $("importOk").addEventListener("click", () => {
   let added = 0, updated = 0, skipped = 0;
   importState.forEach(r => {
-    if(r.start > todayISO()){ skipped++; return; }
+    if(r.start > todayISO() || (r.end && r.end > todayISO())){ skipped++; return; }
     const ex = state.cycles.find(c => c.start === r.start);
     if(ex){ if(r.end && ex.end !== r.end){ ex.end = r.end; updated++; } }
     else { state.cycles.push({start: r.start, end: r.end || null}); added++; }
@@ -953,6 +968,7 @@ function toast(msg){
 
 /* ---------- init ---------- */
 load();
+sanitize();
 refreshMenu();
 </script>
 </body>
