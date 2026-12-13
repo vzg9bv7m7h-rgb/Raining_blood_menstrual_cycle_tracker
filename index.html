@@ -326,7 +326,7 @@
 "use strict";
 
 const LS_KEY = "metalBarbieCycle.v1";   // unchanged, so existing data carries over
-const MAX_PERIOD = 14;                  // days; longer is treated as a forgotten "ended"
+const OPEN_LIMIT = 45;                  // days; an open period older than this is a forgotten "ended"
 
 const LYRICS = [
   ["Raining blood from a lacerated sky", "Slayer · Raining Blood"],
@@ -404,7 +404,7 @@ function commit(msg, mutate){
 /* ---------- cycle logic ---------- */
 function openCycle(){
   const last = state.cycles[state.cycles.length-1];
-  return last && !last.end && diffDays(last.start, todayISO()) < MAX_PERIOD ? last : null;
+  return last && !last.end && diffDays(last.start, todayISO()) < OPEN_LIMIT ? last : null;
 }
 function typicalPeriod(){
   const n = state.cycles.filter(c=>c.end).slice(-6).map(c=>diffDays(c.start,c.end)+1).sort((a,b)=>a-b);
@@ -475,7 +475,9 @@ function refreshMenu(){
   if(open){
     pill = "🩸 Day " + (diffDays(open.start, todayISO())+1) + " of your period — you badass";
     pickLyric();
-    $("menuHint").innerHTML = "Tap <b>Period Ended</b> when it's over —<br>we'll predict your next 2 dates ⚡";
+    $("menuHint").innerHTML = diffDays(open.start, todayISO()) > 14
+      ? "Still going? If it ended earlier,<br>tap that day in Calendar 🌸"
+      : "Tap <b>Period Ended</b> when it's over —<br>we'll predict your next 2 dates ⚡";
   }else{
     const next = predictions()[0];
     if(next){
@@ -628,7 +630,10 @@ $("setEnd").addEventListener("click", ()=>{
   const iso = selectedDay;
   const target = state.cycles.filter(c => c.start <= iso).pop();
   closeDay();
-  if(!target || diffDays(target.start, iso) >= MAX_PERIOD){ toast("No period start in the 2 weeks before this day"); return; }
+  if(!target){ toast("No period start in the 45 days before this day"); return; }
+  const n = diffDays(target.start, iso) + 1;
+  if(n > OPEN_LIMIT){ toast("No period start in the 45 days before this day"); return; }
+  if(n > 14 && !confirm("That's " + n + " days. Save anyway?")) return;
   commit("Period end saved 🌸", () => { target.end = iso; });
   showPredictions();
 });
