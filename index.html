@@ -226,6 +226,34 @@
   .undo{margin-left:12px;background:none;border:none;color:#fff;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;}
   .data-row{display:flex;justify-content:center;gap:14px;margin-top:22px;}
   .data-row button{background:none;border:none;color:var(--pink);opacity:.7;font-size:12px;cursor:pointer;text-decoration:underline;}
+
+  /* ---------- data & tools ---------- */
+  .tools{margin-top:24px;border:1.5px solid rgba(255,79,163,.35);border-radius:18px;padding:14px 16px;background:rgba(255,79,163,.05);}
+  .tools summary{cursor:pointer;color:var(--pink);font-weight:700;font-size:14px;letter-spacing:1px;list-style:none;user-select:none;}
+  .tools summary::-webkit-details-marker{display:none;}
+  .tools summary::before{content:"▸ ";}
+  .tools[open] summary::before{content:"▾ ";}
+  .tools .btn-imp{margin-top:14px;}
+  .flare{
+    display:none;margin:16px 0 4px;padding:12px 14px;border-radius:14px;text-align:center;
+    background:rgba(224,37,127,.14);border:1px solid rgba(224,37,127,.5);color:var(--softpink);font-size:13px;line-height:1.5;
+  }
+  .flare.on{display:block;}
+  .day .cmark{position:absolute;top:3px;right:5px;font-size:8px;line-height:1;color:var(--hotpink);text-shadow:0 0 4px rgba(255,79,163,.9);}
+
+  /* ---------- check-in ---------- */
+  .ci-link{background:none;border:none;color:var(--pink);font-family:var(--font-soft);font-size:14px;font-weight:700;cursor:pointer;text-decoration:underline;opacity:.85;margin-top:2px;}
+  .ci-title{font-family:var(--font-metal);font-weight:400;font-size:26px;color:var(--pink);text-align:center;text-shadow:0 0 12px rgba(255,79,163,.5);margin-bottom:6px;}
+  .ci-sub{text-align:center;font-size:12.5px;color:var(--pink);opacity:.75;margin-bottom:18px;}
+  .ci-group{margin-bottom:18px;}
+  .ci-label{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--deeppink);font-weight:700;margin-bottom:8px;}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;}
+  .chip{border:1.5px solid rgba(255,79,163,.5);background:rgba(255,79,163,.08);color:var(--softpink);border-radius:40px;padding:9px 15px;font-size:13.5px;font-weight:600;cursor:pointer;font-family:var(--font-soft);transition:transform .1s;}
+  .chip:active{transform:scale(.94);}
+  .chip.on{background:linear-gradient(160deg,#ff77bd,var(--deeppink));color:#fff;border-color:var(--hotpink);box-shadow:0 0 10px rgba(255,79,163,.45);}
+
+  /* ---------- doctor report ---------- */
+  #reportText{width:100%;min-height:200px;background:#120710;border:1.5px solid rgba(255,79,163,.4);border-radius:14px;color:var(--softpink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1.5;padding:12px;resize:vertical;white-space:pre;-webkit-user-select:text;user-select:text;}
 </style>
 </head>
 <body>
@@ -247,14 +275,9 @@
   <button class="btn btn-main" id="mainBtn"><span class="em">🩸</span><span id="mainBtnText">Period Started</span></button>
   <div class="spikes">⸸ ⸸ ⸸ ⸸ ⸸ ⸸ ⸸</div>
   <button class="btn btn-cal" id="calBtn"><span class="em">📅</span>Calendar</button>
-  <button class="btn btn-imp" id="importBtn"><span class="em">📥</span>Import from screenshot</button>
-  <input type="file" id="importFile" accept="image/*" style="display:none">
 
   <div class="hint" id="menuHint">Log your period and the app predicts<br>your next 2 dates — rock on 🤘</div>
-  <div class="data-row">
-    <button id="exportBtn">Back up</button><button id="restoreBtn">Restore</button><button id="wipeBtn">Delete all</button>
-  </div>
-  <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
+  <button class="ci-link" id="checkinBtn">How are you today? 🖤</button>
 </div>
 
 <!-- ============ CALENDAR ============ -->
@@ -278,7 +301,18 @@
     <span><i class="lg-p"></i>Predicted start</span>
     <span><i class="lg-pw"></i>Likely window</span>
   </div>
+  <div class="flare" id="flareBox"></div>
   <div class="hint">Tap any day to add or edit a period 🎀<br>Phases are estimates, not for contraception.</div>
+  <details class="tools">
+    <summary>Data & tools</summary>
+    <button class="btn btn-imp" id="importBtn"><span class="em">📥</span>Import from screenshot</button>
+    <input type="file" id="importFile" accept="image/*" style="display:none">
+    <button class="btn btn-imp" id="reportBtn"><span class="em">🩺</span>Doctor report</button>
+    <div class="data-row">
+      <button id="exportBtn">Back up</button><button id="restoreBtn">Restore</button><button id="wipeBtn">Delete all</button>
+    </div>
+    <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
+  </details>
 </div>
 
 <!-- ============ POPUP: NEXT 2 PREDICTIONS ============ -->
@@ -300,6 +334,7 @@
     <div class="btn-row">
       <button class="btn-sm" id="setStart">🩸 Period started</button>
       <button class="btn-sm" id="setEnd">🌸 Period ended</button>
+      <button class="btn-sm" id="dayCheckinBtn">📝 Check-in</button>
       <button class="btn-sm danger" id="clearDay">🗑️ Clear this day</button>
       <button class="btn-sm ghost" id="dayCancel">Cancel</button>
     </div>
@@ -317,6 +352,27 @@
     <button class="btn btn-main" id="importOk" style="display:none">OK — add these 🤘</button>
     <button class="btn-sm ghost" id="importCancel">Cancel</button>
     <div class="note">Reading happens on your phone — the screenshot is not uploaded. The first use needs internet to download the text reader.</div>
+  </div>
+</div>
+
+<!-- ============ CHECK-IN ============ -->
+<div class="screen" id="ciScreen">
+  <button class="back" id="ciBack">‹ back</button>
+  <h3 class="ci-title" id="ciTitle">Today</h3>
+  <div class="ci-sub">Every tap saves. Tap again to clear.</div>
+  <div id="ciGroups"></div>
+</div>
+
+<!-- ============ POPUP: DOCTOR REPORT ============ -->
+<div class="overlay" id="reportOverlay">
+  <div class="modal">
+    <h3>Doctor report 🩺</h3>
+    <div class="sub">Self-logged data. Days without a check-in are unknown, not symptom-free.</div>
+    <textarea id="reportText" readonly spellcheck="false"></textarea>
+    <div class="btn-row">
+      <button class="btn-sm" id="reportCopy">Copy</button>
+      <button class="btn-sm ghost" id="reportClose">Close</button>
+    </div>
   </div>
 </div>
 
@@ -453,6 +509,30 @@ function confidenceText(){
   return "Rough guess: not enough cycles logged yet. It sharpens after 4 periods. 🖤";
 }
 
+/* ---------- flare window ---------- */
+function flareWindow(){
+  const cs = state.cycles, flares = [], total = [];
+  for(let i=0;i+1<cs.length;i++){
+    const len = diffDays(cs[i].start, cs[i+1].start);
+    if(len < 15 || len > 60) continue;
+    const logged = [];
+    for(let k=1;k<=14;k++){
+      const c = checkins.days[shift(cs[i+1].start,-k)];
+      if(c && typeof c.pain === "number") logged.push({pain:c.pain, before:k});
+    }
+    if(logged.length < 5) continue;
+    total.push(true);
+    const hits = logged.filter(x => x.pain >= 3);
+    if(hits.length) flares.push(Math.max(...hits.map(x=>x.before)));
+  }
+  if(total.length < 3 || flares.length < total.length * 2/3) return null;
+  const pred = predictions()[0];
+  if(!pred || pred.start <= todayISO()) return null;
+  const D = Math.round(medianOf(flares));
+  if(D < 1) return null;
+  return {from: shift(pred.start,-D), to: shift(pred.start,-1)};
+}
+
 /* ---------- screens ---------- */
 const $ = id => document.getElementById(id);
 function show(id){
@@ -570,6 +650,9 @@ function renderCal(){
   const preds = predictions();
   const t = todayISO();
   const phaseOf = preds.length ? phaseMap(preds) : {};
+  const fl = flareWindow();
+  $("flareBox").textContent = fl ? "🔥 Harder days may fall between " + fmtShort(fl.from) + " and " + fmtShort(fl.to) + ", going by your own logs." : "";
+  $("flareBox").classList.toggle("on", !!fl);
   const predSet = {}, predWin = {};
   preds.forEach((p,k)=>{
     predSet[p.start] = true;
@@ -597,6 +680,10 @@ function renderCal(){
       }else if(kind === "predicted"){
         const dot = document.createElement("span"); dot.className="dot"; cell.appendChild(dot);
       }
+      if(checkins.days[iso]){
+        const cm = document.createElement("span"); cm.className = "cmark"; cm.textContent = "♥";
+        cell.appendChild(cm);
+      }
       const names = {menstrual:"period",predicted:"predicted start","predicted-window":"period may start",fertile:"estimated fertile",ovulation:"estimated ovulation",follicular:"follicular",luteal:"luteal"};
       cell.setAttribute("aria-label", fmtLong(iso) + (names[kind] ? ", " + names[kind] : ""));
       cell.addEventListener("click", ()=>openDayEditor(iso));
@@ -620,7 +707,7 @@ function openDayEditor(iso){
     : state.cycles.some(c=>c.start===iso) ? "This is a logged period start."
     : state.cycles.some(c=>c.end===iso) ? "This is a logged period end."
     : "What happened on this day?";
-  ["setStart","setEnd","clearDay"].forEach(id => $(id).style.display = future ? "none" : "");
+  ["setStart","setEnd","clearDay","dayCheckinBtn"].forEach(id => $(id).style.display = future ? "none" : "");
   $("dayOverlay").classList.add("show");
 }
 const closeDay = () => $("dayOverlay").classList.remove("show");
@@ -645,30 +732,202 @@ $("clearDay").addEventListener("click", ()=>{
   if(starts) commit("Period removed 🗑️", () => { state.cycles = state.cycles.filter(c=>c.start!==iso); });
   else commit("End date removed 🗑️", () => state.cycles.forEach(c => { if(c.end===iso) c.end = null; }));
 });
+$("dayCheckinBtn").addEventListener("click", ()=>{ const iso = selectedDay; closeDay(); openCheckin(iso, "calScreen"); });
+
+/* ---------- daily check-in ---------- */
+const CI_KEY = "metalBarbieCheckins.v1";
+const CI_GROUPS = [
+  {key:"pain", label:"Pain", one:true, opts:["None","Mild","Moderate","Bad","Worst"]},
+  {key:"flow", label:"Flow", one:true, opts:["None","Spotting","Light","Medium","Heavy"]},
+  {key:"mood", label:"Mood", opts:["Good","Tired","Anxious","Low","Irritable"]},
+  {key:"symptoms", label:"Symptoms", opts:["Bloating","Diarrhoea","Constipation","Painful bowel","Painful pee","Nausea","Headache","Back/leg pain"]},
+  {key:"meds", label:"Meds & care", opts:["Painkiller","Anti-inflammatory","Heat","Hormones"]}
+];
+let checkins = {days:{}};
+let ciDate = null, ciReturn = "menuScreen";
+
+function emptyCheckin(){ return {pain:null, flow:null, mood:[], symptoms:[], meds:[]}; }
+function loadCheckins(){
+  let raw = null;
+  try{
+    raw = localStorage.getItem(CI_KEY);
+    if(raw){
+      const v = JSON.parse(raw);
+      if(!v || typeof v !== "object" || !v.days || typeof v.days !== "object") throw new Error("bad");
+      checkins = v;
+    }
+  }catch(e){
+    try{ if(raw) localStorage.setItem(CI_KEY+".broken", raw); }catch(_){}
+    checkins = {days:{}};
+  }
+}
+function saveCheckins(){
+  try{ localStorage.setItem(CI_KEY, JSON.stringify(checkins)); }
+  catch(e){ toast("Couldn't save — storage is blocked or full"); }
+}
+function dayCheckin(iso){
+  if(!checkins.days[iso]) checkins.days[iso] = emptyCheckin();
+  return checkins.days[iso];
+}
+function tidyCheckin(iso){
+  const c = checkins.days[iso];
+  if(c && c.pain === null && c.flow === null && !c.mood.length && !c.symptoms.length && !c.meds.length) delete checkins.days[iso];
+}
+function openCheckin(iso, from){
+  if(iso > todayISO()){ toast("You can't log future days"); return; }
+  ciDate = iso; ciReturn = from;
+  $("ciTitle").textContent = iso === todayISO() ? "Today · " + fmtLong(iso) : fmtLong(iso);
+  renderCheckin();
+  show("ciScreen");
+}
+function renderCheckin(){
+  const c = checkins.days[ciDate] || emptyCheckin();
+  const box = $("ciGroups");
+  box.innerHTML = "";
+  CI_GROUPS.forEach(g => {
+    const group = document.createElement("div"); group.className = "ci-group";
+    const lab = document.createElement("div"); lab.className = "ci-label"; lab.textContent = g.label;
+    const chips = document.createElement("div"); chips.className = "chips";
+    g.opts.forEach((name, i) => {
+      const on = g.one ? c[g.key] === i : c[g.key].includes(name);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip" + (on ? " on" : "");
+      b.textContent = name;
+      b.setAttribute("aria-pressed", String(on));
+      b.addEventListener("click", ()=>{
+        const d = dayCheckin(ciDate);
+        if(g.one) d[g.key] = d[g.key] === i ? null : i;
+        else{
+          const at = d[g.key].indexOf(name);
+          if(at >= 0) d[g.key].splice(at,1); else d[g.key].push(name);
+        }
+        tidyCheckin(ciDate);
+        saveCheckins();
+        renderCheckin();
+      });
+      chips.appendChild(b);
+    });
+    group.append(lab, chips);
+    box.appendChild(group);
+  });
+}
+$("checkinBtn").addEventListener("click", ()=>openCheckin(todayISO(), "menuScreen"));
+$("ciBack").addEventListener("click", ()=>{
+  if(ciReturn === "calScreen"){ renderCal(); show("calScreen"); }
+  else { refreshMenu(); show("menuScreen"); }
+});
+
+/* ---------- doctor report ---------- */
+function medianOf(a){
+  const s = a.slice().sort((x,y)=>x-y);
+  return s.length % 2 ? s[(s.length-1)/2] : (s[s.length/2-1]+s[s.length/2])/2;
+}
+function buildReport(){
+  const t = todayISO(), cutoff = shift(t,-183);
+  const inRange = iso => iso >= cutoff && iso <= t;
+  const cycles = state.cycles.filter(c => inRange(c.start) || (c.end && inRange(c.end)));
+  const L = [];
+  L.push("Period log — last 6 months (" + fmtShort(cutoff) + " to " + fmtShort(t) + ")");
+  L.push("Self-logged data. Days without a check-in are unknown, not symptom-free.");
+  L.push("");
+  L.push("Periods:");
+  if(!cycles.length) L.push("- none logged");
+  const daysWord = n => n === 1 ? "day" : "days";
+  cycles.forEach(c => {
+    L.push("- " + fmtShort(c.start) + " to " + (c.end ? fmtShort(c.end) + " (" + (diffDays(c.start,c.end)+1) + " " + daysWord(diffDays(c.start,c.end)+1) + ")" : "not logged"));
+  });
+  L.push("");
+  const lens = [], gaps = [];
+  for(let i=1;i<cycles.length;i++){
+    const d = diffDays(cycles[i-1].start, cycles[i].start);
+    if(d >= 15 && d <= 60) lens.push(d);
+    else gaps.push(fmtShort(cycles[i-1].start) + " → " + fmtShort(cycles[i].start) + ": " + d + " days");
+  }
+  L.push(lens.length
+    ? "Cycle lengths: min " + Math.min(...lens) + ", median " + medianOf(lens) + ", max " + Math.max(...lens) + " days (from " + lens.length + (lens.length === 1 ? " cycle)" : " cycles)")
+    : "Cycle lengths: not enough data");
+  if(gaps.length) L.push("Gaps outside 15–60 days: " + gaps.join("; "));
+  const plens = cycles.filter(c=>c.end).map(c=>diffDays(c.start,c.end)+1);
+  L.push(plens.length ? "Median period length: " + medianOf(plens) + " days" : "Median period length: no completed periods logged");
+  const days = Object.keys(checkins.days).filter(inRange).sort();
+  L.push("Check-in days: " + days.length);
+  const painDays = days.map(d=>checkins.days[d]).filter(c=>c && typeof c.pain === "number");
+  L.push("Days with strong pain (3+): " + painDays.filter(c=>c.pain>=3).length);
+  if(painDays.length) L.push("Average pain on days with pain set: " + (painDays.reduce((a,c)=>a+c.pain,0)/painDays.length).toFixed(1) + " / 4");
+  const counts = key => {
+    const m = {};
+    days.forEach(d => { const c = checkins.days[d]; if(c && Array.isArray(c[key])) c[key].forEach(x => m[x] = (m[x]||0)+1); });
+    return m;
+  };
+  [["symptoms","Symptoms"],["mood","Mood"],["meds","Meds & care"]].forEach(([k,lab])=>{
+    const m = counts(k);
+    const parts = Object.keys(m).sort().map(x => x + " (" + m[x] + " " + daysWord(m[x]) + ")");
+    L.push(lab + ": " + (parts.length ? parts.join(", ") : "none logged"));
+  });
+  return L.join("\n");
+}
+$("reportBtn").addEventListener("click", ()=>{ $("reportText").value = buildReport(); $("reportOverlay").classList.add("show"); });
+$("reportClose").addEventListener("click", ()=>$("reportOverlay").classList.remove("show"));
+$("reportCopy").addEventListener("click", ()=>{
+  const ta = $("reportText");
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(ta.value).then(()=>toast("Copied 🖤"), ()=>{ ta.select(); toast("Long-press the text to copy"); });
+  }else{ ta.select(); toast("Long-press the text to copy"); }
+});
 
 /* ---------- backup ---------- */
+function buildBackup(){
+  return { cycles: state.cycles, checkins: { days: checkins.days } };
+}
 $("exportBtn").addEventListener("click", ()=>{
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], {type:"application/json"}));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(buildBackup())], {type:"application/json"}));
   a.download = "cycle-backup-" + todayISO() + ".json";
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
 });
+function applyRestore(data){
+  const list = cleanCycles(data && data.cycles);
+  if(!list.length) return false;
+  const days = data.checkins && data.checkins.days && typeof data.checkins.days === "object" ? data.checkins.days : null;
+  // merge: entries already on the phone win
+  commit("Backup restored 🤘", () => { state.cycles = state.cycles.concat(list); });
+  if(days){ checkins.days = Object.assign({}, days, checkins.days); saveCheckins(); }
+  return true;
+}
 $("restoreBtn").addEventListener("click", ()=>$("restoreFile").click());
 $("restoreFile").addEventListener("change", async e => {
   const f = e.target.files && e.target.files[0];
   e.target.value = "";
   if(!f) return;
-  try{
-    const list = cleanCycles(JSON.parse(await f.text()).cycles);
-    if(!list.length) throw new Error("empty");
-    // merge: entries already on the phone win
-    commit("Backup restored 🤘", () => { state.cycles = state.cycles.concat(list); });
-  }catch(err){ toast("That isn't a cycle backup file"); }
+  let data = null;
+  try{ data = JSON.parse(await f.text()); }catch(err){}
+  if(!applyRestore(data)) toast("That isn't a cycle backup file");
 });
 $("wipeBtn").addEventListener("click", ()=>{
   if(!confirm("Delete all logged periods from this phone?")) return;
-  commit("Everything deleted", () => { state.cycles = []; });
+  const beforeCycles = snapshot();
+  const beforeCheckins = JSON.stringify(checkins);
+  try{
+    localStorage.removeItem(LS_KEY);
+    localStorage.removeItem(CI_KEY);
+    localStorage.removeItem(LS_KEY+".broken");
+    localStorage.removeItem(CI_KEY+".broken");
+  }catch(_){}
+  state.cycles = [];
+  checkins = {days:{}};
+  save();
+  saveCheckins();
+  refreshAll();
+  toast("Everything deleted", () => {
+    state.cycles = JSON.parse(beforeCycles);
+    checkins = JSON.parse(beforeCheckins);
+    save();
+    saveCheckins();
+    refreshAll();
+    toast("Undone ♻️");
+  });
 });
 
 /* ---------- import from screenshot ---------- */
@@ -965,6 +1224,7 @@ function toast(msg, undo){
 
 /* ---------- init ---------- */
 load();
+loadCheckins();
 refreshMenu();
 // refresh the day counter when the app is reopened from the home screen
 document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) refreshAll(); });
