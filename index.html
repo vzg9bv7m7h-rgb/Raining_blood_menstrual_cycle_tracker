@@ -374,7 +374,7 @@ function cleanCycles(list){
     .sort((a,b)=> a.start < b.start ? -1 : a.start > b.start ? 1 : 0)
     .filter(c => !seen[c.start] && (seen[c.start] = true))
     .map(c => ({ start: c.start,
-      end: isISO(c.end) && c.end >= c.start && c.end <= t && diffDays(c.start,c.end) < MAX_PERIOD ? c.end : null }));
+      end: isISO(c.end) && c.end >= c.start && c.end <= t ? c.end : null }));
 }
 function load(){
   let raw = null;
