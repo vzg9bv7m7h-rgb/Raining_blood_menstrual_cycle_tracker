@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/ https://cdn.jsdelivr.net/npm/@tesseract.js-data/; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>Metal Barbie — Cycle Tracker 🤘</title>
 <style>
   :root{
@@ -220,6 +220,12 @@
     background:none;border:none;color:var(--pink);font-size:14px;font-weight:700;
     cursor:pointer;margin-bottom:6px;font-family:var(--font-soft);letter-spacing:1px;
   }
+  .day{font-family:inherit;}
+  .toast{white-space:normal;width:max-content;max-width:92vw;text-align:center;visibility:hidden;transition:transform .3s ease,visibility .3s;}
+  .toast.show{visibility:visible;}
+  .undo{margin-left:12px;background:none;border:none;color:#fff;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;}
+  .data-row{display:flex;justify-content:center;gap:14px;margin-top:22px;}
+  .data-row button{background:none;border:none;color:var(--pink);opacity:.7;font-size:12px;cursor:pointer;text-decoration:underline;}
 </style>
 </head>
 <body>
@@ -245,15 +251,19 @@
   <input type="file" id="importFile" accept="image/*" style="display:none">
 
   <div class="hint" id="menuHint">Log your period and the app predicts<br>your next 2 dates — rock on 🤘</div>
+  <div class="data-row">
+    <button id="exportBtn">Back up</button><button id="restoreBtn">Restore</button><button id="wipeBtn">Delete all</button>
+  </div>
+  <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
 </div>
 
 <!-- ============ CALENDAR ============ -->
 <div class="screen" id="calScreen">
   <button class="back" id="backBtn">‹ back</button>
   <div class="cal-top">
-    <button class="nav-btn" id="prevM">‹</button>
+    <button class="nav-btn" id="prevM" aria-label="previous month">‹</button>
     <h2 id="monthLabel">Month</h2>
-    <button class="nav-btn" id="nextM">›</button>
+    <button class="nav-btn" id="nextM" aria-label="next month">›</button>
   </div>
   <div class="grid-head">
     <div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div><div>SAT</div><div>SUN</div>
@@ -266,9 +276,9 @@
     <span><i class="lg-o"></i>Ovulation</span>
     <span><i class="lg-l"></i>Luteal</span>
     <span><i class="lg-p"></i>Predicted start</span>
-    <span><i class="lg-pw"></i>95% window</span>
+    <span><i class="lg-pw"></i>Likely window</span>
   </div>
-  <div class="hint">Tap any day to add or edit a period 🎀<br>Predicted starts are marked ⚡</div>
+  <div class="hint">Tap any day to add or edit a period 🎀<br>Phases are estimates, not for contraception.</div>
 </div>
 
 <!-- ============ POPUP: NEXT 2 PREDICTIONS ============ -->
@@ -277,7 +287,7 @@
     <h3>Next Gigs ⚡🤘</h3>
     <div class="sub">Your next 2 predicted period starts</div>
     <div id="predRows"></div>
-    <div class="note">Ranges are 95% confidence intervals based on your logged cycles. You rock — and so does your body. 🖤</div>
+    <div class="note" id="predNote"></div>
     <button class="btn btn-main" id="predClose">Rock On 🤘</button>
   </div>
 </div>
@@ -306,113 +316,17 @@
     <button class="btn-sm" id="impAddRow" style="display:none">+ Add another cycle</button>
     <button class="btn btn-main" id="importOk" style="display:none">OK — add these 🤘</button>
     <button class="btn-sm ghost" id="importCancel">Cancel</button>
-    <div class="note">Reading happens on your phone — the screenshot never leaves it. First use downloads the OCR engine once (needs internet that one time only).</div>
+    <div class="note">Reading happens on your phone — the screenshot is not uploaded. The first use needs internet to download the text reader.</div>
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 "use strict";
 
-const LS_KEY = "metalBarbieCycle.v1";
-
-let state = { cycles: [] };   // {start:"YYYY-MM-DD", end:"YYYY-MM-DD"|null}
-
-function load(){
-  try{
-    const raw = localStorage.getItem(LS_KEY);
-    if(raw) state = JSON.parse(raw);
-  }catch(e){ state = {cycles:[]}; }
-  if(!Array.isArray(state.cycles)) state.cycles = [];
-}
-function save(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
-
-function sanitize(){
-  const t = todayISO();
-  const clean = [];
-  let changed = false;
-  (state.cycles || []).forEach(c => {
-    if(!c || !c.start){ changed = true; return; }
-    if(c.start > t){ changed = true; return; }
-    if(c.end && c.end > t){ c.end = null; changed = true; }
-    if(c.end && c.end < c.start){ c.end = null; changed = true; }
-    clean.push(c);
-  });
-  if(changed){ state.cycles = clean; save(); }
-}
-
-/* ---------- date helpers ---------- */
-const MS_DAY = 86400000;
-function parseISO(s){ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); }
-function toISO(dt){ return dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0"); }
-function addDays(dt,n){ return new Date(dt.getFullYear(),dt.getMonth(),dt.getDate()+n); }
-function todayISO(){ return toISO(new Date()); }
-function diffDays(a,b){ return Math.round((parseISO(b)-parseISO(a))/MS_DAY); }
-function fmtLong(s){ return parseISO(s).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}); }
-function fmtLongY(s){
-  const dt = parseISO(s);
-  const opts = {weekday:"short",month:"short",day:"numeric"};
-  if(dt.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
-  return dt.toLocaleDateString(undefined, opts);
-}
-function fmtShort(s){ return parseISO(s).toLocaleDateString(undefined,{month:"short",day:"numeric"}); }
-
-function sortedCycles(){
-  return state.cycles.slice().sort((a,b)=> a.start < b.start ? -1 : 1);
-}
-function openCycle(){
-  const c = sortedCycles().filter(x => x.start <= todayISO());
-  return c.length && !c[c.length-1].end ? c[c.length-1] : null;
-}
-
-/* ---------- prediction ---------- */
-function cycleStats(){
-  const c = sortedCycles();
-  const lens = [];
-  for(let i=1;i<c.length;i++){
-    const d = diffDays(c[i-1].start, c[i].start);
-    if(d >= 15 && d <= 60) lens.push(d);
-  }
-  if(!lens.length) return null;
-  const mean = lens.reduce((a,b)=>a+b,0)/lens.length;
-  let sd = 0;
-  if(lens.length > 1){
-    sd = Math.sqrt(lens.reduce((a,b)=>a+(b-mean)*(b-mean),0)/(lens.length-1));
-  }
-  // 95% prediction interval for the next observation; floor sd so tiny
-  // samples still give a sensible ±range, and 1 cycle falls back to ±4d
-  const sdUse = lens.length < 2 ? 4 : Math.max(sd, 2);
-  const margin = 1.96 * sdUse;
-  return { mean: Math.round(mean*10)/10, margin: Math.round(margin*10)/10 };
-}
-
-// predicted starts (mean & margin), chained forward forever from last known start
-function predictions(){
-  const c = sortedCycles();
-  if(!c.length) return [];
-  const st = cycleStats();
-  const mean = st ? st.mean : 28;
-  const margin = st ? st.margin : 8;
-  let base = parseISO(c[c.length-1].start);
-  const out = [];
-  for(let k=1;k<=24;k++){
-    const start = addDays(base, Math.round(mean*k));
-    out.push({
-      start: toISO(start),
-      lower: toISO(addDays(start, -Math.round(margin))),
-      upper: toISO(addDays(start,  Math.round(margin)))
-    });
-  }
-  return out;
-}
-
-/* ---------- screens ---------- */
-const $ = id => document.getElementById(id);
-function show(id){
-  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
-  $(id).classList.add("active");
-}
+const LS_KEY = "metalBarbieCycle.v1";   // unchanged, so existing data carries over
+const MAX_PERIOD = 14;                  // days; longer is treated as a forgotten "ended"
 
 const LYRICS = [
   ["Raining blood from a lacerated sky", "Slayer · Raining Blood"],
@@ -433,80 +347,194 @@ const LYRICS = [
   ["Bloody kisses", "Type O Negative · Bloody Kisses"]
 ];
 
+/* ---------- date helpers ---------- */
+const MS_DAY = 86400000;
+function parseISO(s){ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); }
+function toISO(dt){ return dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0"); }
+function addDays(dt,n){ return new Date(dt.getFullYear(),dt.getMonth(),dt.getDate()+n); }
+function shift(iso,n){ return toISO(addDays(parseISO(iso),n)); }
+function todayISO(){ return toISO(new Date()); }
+function diffDays(a,b){ return Math.round((parseISO(b)-parseISO(a))/MS_DAY); }
+function isISO(s){ return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && toISO(parseISO(s)) === s; }
+function fmt(s, opts){ return parseISO(s).toLocaleDateString(undefined, opts); }
+function fmtLong(s){
+  const o = {weekday:"short",month:"short",day:"numeric"};
+  if(parseISO(s).getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+  return fmt(s,o);
+}
+function fmtShort(s){ return fmt(s,{month:"short",day:"numeric"}); }
+
+/* ---------- storage ---------- */
+let state = { cycles: [] };   // {start:"YYYY-MM-DD", end:"YYYY-MM-DD"|null}
+
+function cleanCycles(list){
+  const t = todayISO(), seen = {};
+  return (Array.isArray(list) ? list : [])
+    .filter(c => c && isISO(c.start) && c.start <= t)
+    .sort((a,b)=> a.start < b.start ? -1 : a.start > b.start ? 1 : 0)
+    .filter(c => !seen[c.start] && (seen[c.start] = true))
+    .map(c => ({ start: c.start,
+      end: isISO(c.end) && c.end >= c.start && c.end <= t && diffDays(c.start,c.end) < MAX_PERIOD ? c.end : null }));
+}
+function load(){
+  let raw = null;
+  try{
+    raw = localStorage.getItem(LS_KEY);
+    if(raw) state = { cycles: cleanCycles(JSON.parse(raw).cycles) };
+  }catch(e){
+    // keep a copy of unreadable data instead of silently overwriting it
+    try{ if(raw) localStorage.setItem(LS_KEY+".broken", raw); }catch(_){}
+  }
+}
+function save(){
+  state.cycles = cleanCycles(state.cycles);
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+  catch(e){ toast("Couldn't save — storage is blocked or full"); }
+}
+const snapshot = () => JSON.stringify(state.cycles);
+// every change goes through here, so every change can be undone
+function commit(msg, mutate){
+  const before = snapshot();
+  mutate();
+  save();
+  refreshAll();
+  toast(msg, () => { state.cycles = JSON.parse(before); save(); refreshAll(); toast("Undone ↩️"); });
+}
+
+/* ---------- cycle logic ---------- */
+function openCycle(){
+  const last = state.cycles[state.cycles.length-1];
+  return last && !last.end && diffDays(last.start, todayISO()) < MAX_PERIOD ? last : null;
+}
+function typicalPeriod(){
+  const n = state.cycles.filter(c=>c.end).slice(-6).map(c=>diffDays(c.start,c.end)+1).sort((a,b)=>a-b);
+  if(!n.length) return 5;
+  const mid = Math.floor(n.length/2);
+  return Math.round(n.length % 2 ? n[mid] : (n[mid-1]+n[mid])/2);
+}
+// last day to paint for a period
+function periodEnd(c){
+  if(c.end) return c.end;
+  const usual = shift(c.start, typicalPeriod()-1);
+  return c === openCycle() && todayISO() > usual ? todayISO() : usual;
+}
+
+// Two-sided 90% Student-t values for 2..11 degrees of freedom
+const T90 = {2:2.92,3:2.35,4:2.13,5:2.02,6:1.94,7:1.89,8:1.86,9:1.83,10:1.81,11:1.80};
+function cycleStats(){
+  const c = state.cycles, lens = [];
+  for(let i=1;i<c.length;i++){
+    const d = diffDays(c[i-1].start, c[i].start);
+    if(d >= 15 && d <= 60) lens.push(d);    // skips likely missed or double entries
+  }
+  const recent = lens.slice(-12), n = recent.length;
+  if(!n) return {mean:28, sd:null, n};
+  const mean = recent.reduce((a,b)=>a+b,0)/n;
+  const sd = n > 2 ? Math.max(1.5, Math.sqrt(recent.reduce((a,b)=>a+(b-mean)**2,0)/(n-1))) : null;
+  return {mean, sd, n};
+}
+function predictions(){
+  const last = state.cycles[state.cycles.length-1];
+  if(!last) return [];
+  const {mean, sd, n} = cycleStats();
+  const out = [];
+  for(let k=1;k<=24;k++){
+    const start = shift(last.start, Math.round(mean*k));
+    // uncertainty grows the further ahead we look
+    const raw = sd ? T90[Math.min(11,n-1)] * sd * Math.sqrt(k + k*k/n) : 7*Math.sqrt(k);
+    const margin = Math.min(14, Math.max(2, Math.round(raw)));
+    out.push({start, lower: shift(start,-margin), upper: shift(start,margin)});
+  }
+  return out;
+}
+function confidenceText(){
+  const {n, sd} = cycleStats();
+  if(sd) return "Based on your last " + n + " cycles. Ranges are estimates, not guarantees. 🖤";
+  return "Rough guess: not enough cycles logged yet. It sharpens after 4 periods. 🖤";
+}
+
+/* ---------- screens ---------- */
+const $ = id => document.getElementById(id);
+function show(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  $(id).classList.add("active");
+}
 function pickLyric(){
   const [quote, source] = LYRICS[Math.floor(Math.random()*LYRICS.length)];
   $("lyricText").textContent = "\u201C" + quote + "\u201D";
   $("lyricSrc").textContent = "\u2014 " + source;
 }
-
 function refreshMenu(){
   const open = openCycle();
+  const last = state.cycles[state.cycles.length-1];
+  $("mainBtnText").textContent = open ? "Period Ended" : "Period Started";
+  $("mainBtn").querySelector(".em").textContent = open ? "🌸" : "🩸";
+  $("mainBtn").classList.toggle("end", !!open);
+  $("rainingBlood").classList.toggle("on", !!open);
+  let pill = "";
   if(open){
-    $("mainBtnText").textContent = "Period Ended";
-    $("mainBtn").querySelector(".em").textContent = "🌸";
-    $("mainBtn").classList.add("end");
-    const dayN = Math.max(1, diffDays(open.start, todayISO())+1);
-    $("statusPill").textContent = "🩸 Day " + dayN + " of your period — you badass";
-    $("statusPill").classList.add("on");
-    $("rainingBlood").classList.add("on");
+    pill = "🩸 Day " + (diffDays(open.start, todayISO())+1) + " of your period — you badass";
     pickLyric();
     $("menuHint").innerHTML = "Tap <b>Period Ended</b> when it's over —<br>we'll predict your next 2 dates ⚡";
   }else{
-    $("mainBtnText").textContent = "Period Started";
-    $("mainBtn").querySelector(".em").textContent = "🩸";
-    $("mainBtn").classList.remove("end");
-    $("statusPill").classList.remove("on");
-    $("rainingBlood").classList.remove("on");
-    $("menuHint").innerHTML = "Log your period and the app predicts<br>your next 2 dates — rock on 🤘";
+    const next = predictions()[0];
+    if(next){
+      const d = diffDays(todayISO(), next.start);
+      pill = d > 0 ? "⚡ Next one in about " + d + " day" + (d>1?"s":"")
+           : d === 0 ? "⚡ Expected around today"
+           : "⚡ Expected " + (-d) + " day" + (d<-1?"s":"") + " ago";
+    }
+    $("menuHint").innerHTML = last && !last.end && diffDays(last.start,todayISO()) < 60
+      ? "Forgot to log the end? Tap the day<br>in the calendar 🌸"
+      : "Log your period and the app predicts<br>your next 2 dates — rock on 🤘";
+  }
+  $("statusPill").textContent = pill;
+  $("statusPill").classList.toggle("on", !!pill);
+}
+function refreshAll(){
+  refreshMenu();
+  if($("calScreen").classList.contains("active")) renderCal();
+}
+
+// start a period on a date, merging with a nearby entry instead of duplicating it
+function startPeriod(iso){
+  const inside = state.cycles.find(c => c.start <= iso && iso <= (c.end || c.start));
+  if(inside && inside.start === iso && inside.end !== iso){ toast("Already logged 🩸"); return; }
+  const recent = state.cycles.find(c => c.start <= iso && diffDays(c.start,iso) < 10);
+  const later = state.cycles.find(c => c.start > iso && diffDays(iso,c.start) < 10);
+  if(recent){
+    commit("Period reopened 🩸", () => { recent.end = null; });
+  }else if(later){
+    commit("Start date moved 🩸", () => { later.start = iso; });
+  }else{
+    commit("Period start saved 🩸 Stay strong 🤘", () => state.cycles.push({start:iso, end:null}));
   }
 }
 
 $("mainBtn").addEventListener("click", ()=>{
-  sanitize();
   const open = openCycle();
-  if(!open){
-    // close any accidental previous open period before today
-    const c = sortedCycles();
-    if(c.length && !c[c.length-1].end && c[c.length-1].start !== todayISO()){
-      c[c.length-1].end = toISO(addDays(parseISO(todayISO()),-1));
-    }
-    state.cycles.push({start: todayISO(), end: null});
-    save(); refreshMenu();
-    toast("Period started 🩸 Stay strong 🤘");
-  }else{
-    if(todayISO() < open.start){
-      state.cycles = state.cycles.filter(c => c !== open);
-      state.cycles.push({start: todayISO(), end: null});
-      save(); refreshMenu();
-      toast("Removed a future start date — logged today instead 🩸");
-      return;
-    }
-    open.end = todayISO();
-    save();
-    const preds = predictions().slice(0,2);
-    refreshMenu();
-    showPredictions(preds);
-  }
+  if(!open){ startPeriod(todayISO()); return; }
+  commit("Period ended 🌸", () => { open.end = todayISO(); });
+  showPredictions();
 });
-
 $("calBtn").addEventListener("click", ()=>{ viewYear = new Date().getFullYear(); viewMonth = new Date().getMonth(); renderCal(); show("calScreen"); });
 $("backBtn").addEventListener("click", ()=>{ refreshMenu(); show("menuScreen"); });
 
 /* ---------- predictions popup ---------- */
-function showPredictions(preds){
+function showPredictions(){
   const box = $("predRows");
   box.innerHTML = "";
-  if(!preds.length){
-    box.innerHTML = '<div class="pred-row"><div class="when">Log 1 period first 🎀</div><div class="ci">Once a period ends, predictions appear here.</div></div>';
-  }
-  preds.forEach((p,i)=>{
+  predictions().slice(0,2).forEach((p,i)=>{
     const row = document.createElement("div");
     row.className = "pred-row";
-    row.innerHTML =
-      '<div class="when">⚡ '+(i===1?"2nd":"1st")+': '+fmtLong(p.start)+'</div>'+
-      '<div class="ci">Likely between '+fmtShort(p.lower)+' and '+fmtShort(p.upper)+' <br>(95% confidence)</div>';
+    const when = document.createElement("div"); when.className = "when";
+    when.textContent = "⚡ " + (i ? "2nd" : "1st") + ": " + fmtLong(p.start);
+    const ci = document.createElement("div"); ci.className = "ci";
+    ci.textContent = "Likely between " + fmtShort(p.lower) + " and " + fmtShort(p.upper);
+    row.append(when, ci);
     box.appendChild(row);
   });
+  $("predNote").textContent = confidenceText();
   $("predOverlay").classList.add("show");
 }
 $("predClose").addEventListener("click", ()=>$("predOverlay").classList.remove("show"));
@@ -514,140 +542,146 @@ $("predClose").addEventListener("click", ()=>$("predOverlay").classList.remove("
 /* ---------- calendar ---------- */
 let viewYear, viewMonth, selectedDay = null;
 
-function renderCal(){
-  const label = new Date(viewYear, viewMonth, 1)
-    .toLocaleDateString(undefined,{month:"long",year:"numeric"});
-  $("monthLabel").textContent = label;
+function phaseMap(preds){
+  const map = {};
+  const usual = Math.round(cycleStats().mean);
+  state.cycles.forEach((c,i)=>{
+    const next = i+1 < state.cycles.length ? state.cycles[i+1].start : preds[0].start;
+    const bleed = diffDays(c.start, periodEnd(c)) + 1;
+    const len = diffDays(c.start, next);
+    for(let d=0; d<bleed && (d<len || len<=0); d++) map[shift(c.start,d)] = "menstrual";
+    if(len < 15 || len > 60) return;            // gap in the log: don't guess phases
+    const ov = (len || usual) - 14;             // ovulation is ~14 days before the NEXT period
+    for(let d=bleed; d<len; d++)
+      map[shift(c.start,d)] = d === ov ? "ovulation" : d >= ov-5 && d < ov ? "fertile" : d < ov ? "follicular" : "luteal";
+  });
+  return map;
+}
 
+function renderCal(){
+  $("monthLabel").textContent = new Date(viewYear, viewMonth, 1)
+    .toLocaleDateString(undefined,{month:"long",year:"numeric"});
   const grid = $("calGrid");
   grid.innerHTML = "";
   const first = new Date(viewYear, viewMonth, 1);
-  let startOffset = (first.getDay()+6)%7;   // Monday-first
-  const gridStart = addDays(first, -startOffset);
+  const gridStart = addDays(first, -((first.getDay()+6)%7));   // Monday-first
   const preds = predictions();
   const t = todayISO();
-
-  // map phases
-  const phaseOf = {};   // iso -> phase string
-  const cyc = sortedCycles();
-  cyc.forEach((c,i)=>{
-    const nextStart = i+1 < cyc.length ? cyc[i+1].start : (preds[0] ? preds[0].start : null);
-    const end = c.end || (nextStart ? toISO(addDays(parseISO(nextStart),-1)) : c.start);
-    for(let d=parseISO(c.start); toISO(d) <= end; d=addDays(d,1)) phaseOf[toISO(d)] = "menstrual";
-    if(nextStart){
-      const len = diffDays(c.start, nextStart);
-      const ov = Math.round(len*0.5);
-      for(let d=ov-2; d<=ov+2; d++){
-        if(d>diffDays(c.start,end) && d<len) phaseOf[toISO(addDays(parseISO(c.start),d))] = d===ov ? "ovulation" : "fertile";
-      }
-      for(let d=ov+3; d<len; d++) phaseOf[toISO(addDays(parseISO(c.start),d))] = "luteal";
-      for(let d=diffDays(c.start,end)+1; d<ov-2; d++) phaseOf[toISO(addDays(parseISO(c.start),d))] = "follicular";
-    }
-  });
-  const predSet = {};
-  const predWin = {};
-  preds.forEach(p=>{
+  const phaseOf = preds.length ? phaseMap(preds) : {};
+  const predSet = {}, predWin = {};
+  preds.forEach((p,k)=>{
     predSet[p.start] = true;
-    for(let d=parseISO(p.lower); toISO(d) <= p.upper; d=addDays(d,1)) predWin[toISO(d)] = true;
+    if(k < 3) for(let d=p.lower; d <= p.upper; d=shift(d,1)) predWin[d] = true;   // further out is too vague to shade
   });
 
   for(let i=0;i<42;i++){
-    const d = addDays(gridStart,i);
-    const iso = toISO(d);
-    const cell = document.createElement("div");
+    const d = addDays(gridStart,i), iso = toISO(d);
+    const cell = document.createElement("button");
+    cell.type = "button";
     cell.className = "day";
     cell.textContent = d.getDate();
-    cell.dataset.iso = iso;
-    if(d.getMonth() !== viewMonth) cell.classList.add("other");
+    if(d.getMonth() !== viewMonth){ cell.classList.add("other"); cell.disabled = true; }
     else{
+      let kind = "";
+      if(phaseOf[iso] === "menstrual") kind = "menstrual";
+      else if(predSet[iso]) kind = "predicted";
+      else if(predWin[iso]) kind = "predicted-window";
+      else kind = phaseOf[iso] || (iso > t ? "future" : "");
+      if(kind) cell.classList.add(kind);
       if(iso === t){
         cell.classList.add("today");
         const tm = document.createElement("span"); tm.className = "tmark"; tm.textContent = "🤘";
         cell.appendChild(tm);
-      }
-      if(predSet[iso]){
-        cell.classList.add("predicted");
+      }else if(kind === "predicted"){
         const dot = document.createElement("span"); dot.className="dot"; cell.appendChild(dot);
       }
-      else if(predWin[iso]) cell.classList.add("predicted-window");
-      else if(phaseOf[iso]) cell.classList.add(phaseOf[iso]);
-      else if(iso > t) cell.classList.add("future");
+      const names = {menstrual:"period",predicted:"predicted start","predicted-window":"period may start",fertile:"estimated fertile",ovulation:"estimated ovulation",follicular:"follicular",luteal:"luteal"};
+      cell.setAttribute("aria-label", fmtLong(iso) + (names[kind] ? ", " + names[kind] : ""));
       cell.addEventListener("click", ()=>openDayEditor(iso));
     }
     grid.appendChild(cell);
   }
 }
-$("prevM").addEventListener("click", ()=>{ viewMonth--; if(viewMonth<0){viewMonth=11;viewYear--;} renderCal(); });
-$("nextM").addEventListener("click", ()=>{ viewMonth++; if(viewMonth>11){viewMonth=0;viewYear++;} renderCal(); });
+function moveMonth(n){
+  const d = new Date(viewYear, viewMonth+n, 1);
+  viewYear = d.getFullYear(); viewMonth = d.getMonth(); renderCal();
+}
+$("prevM").addEventListener("click", ()=>moveMonth(-1));
+$("nextM").addEventListener("click", ()=>moveMonth(1));
 
 /* ---------- day editor ---------- */
 function openDayEditor(iso){
   selectedDay = iso;
+  const future = iso > todayISO();
   $("dayTitle").textContent = fmtLong(iso);
-  const cyc = sortedCycles();
-  let sub = "What happened on this day?";
-  if(cyc.some(c=>c.start===iso)) sub = "This is a logged period start.";
-  else if(cyc.some(c=>c.end===iso)) sub = "This is a logged period end.";
-  $("daySub").textContent = sub;
+  $("daySub").textContent = future ? "You can't log future days."
+    : state.cycles.some(c=>c.start===iso) ? "This is a logged period start."
+    : state.cycles.some(c=>c.end===iso) ? "This is a logged period end."
+    : "What happened on this day?";
+  ["setStart","setEnd","clearDay"].forEach(id => $(id).style.display = future ? "none" : "");
   $("dayOverlay").classList.add("show");
 }
-$("dayCancel").addEventListener("click", ()=>$("dayOverlay").classList.remove("show"));
-
-$("setStart").addEventListener("click", ()=>{
-  const iso = selectedDay;
-  const c = sortedCycles();
-  // close an open period that would overlap
-  if(c.length && !c[c.length-1].end && c[c.length-1].start < iso){
-    c[c.length-1].end = toISO(addDays(parseISO(iso),-1));
-  }
-  const existing = c.find(x=>x.start===iso);
-  if(!existing) state.cycles.push({start:iso, end:null});
-  save(); closeModalRefresh();
-  toast("Period start saved 🩸");
-});
-
+const closeDay = () => $("dayOverlay").classList.remove("show");
+$("dayCancel").addEventListener("click", closeDay);
+$("setStart").addEventListener("click", ()=>{ closeDay(); startPeriod(selectedDay); });
 $("setEnd").addEventListener("click", ()=>{
   const iso = selectedDay;
-  const c = sortedCycles();
-  // end the most recent cycle that starts on or before this day
-  let target = null;
-  for(let i=c.length-1;i>=0;i--){ if(c[i].start <= iso){ target = c[i]; break; } }
-  if(!target || target.start === iso){ toast("A period can't end the day it starts"); return; }
-  target.end = iso;
-  save(); closeModalRefresh();
-  const preds = predictions().slice(0,2);
-  showPredictions(preds);
+  const target = state.cycles.filter(c => c.start <= iso).pop();
+  closeDay();
+  if(!target || diffDays(target.start, iso) >= MAX_PERIOD){ toast("No period start in the 2 weeks before this day"); return; }
+  commit("Period end saved 🌸", () => { target.end = iso; });
+  showPredictions();
 });
-
 $("clearDay").addEventListener("click", ()=>{
   const iso = selectedDay;
-  const before = state.cycles.length;
-  state.cycles = state.cycles.filter(c => c.start !== iso && c.end !== iso);
-  if(state.cycles.length === before){ toast("Nothing logged on this day"); return; }
-  save(); closeModalRefresh();
-  toast("Entry removed 🗑️");
+  closeDay();
+  const starts = state.cycles.some(c=>c.start===iso);
+  if(!starts && !state.cycles.some(c=>c.end===iso)){ toast("Nothing logged on this day"); return; }
+  if(starts) commit("Period removed 🗑️", () => { state.cycles = state.cycles.filter(c=>c.start!==iso); });
+  else commit("End date removed 🗑️", () => state.cycles.forEach(c => { if(c.end===iso) c.end = null; }));
 });
 
-function closeModalRefresh(){
-  $("dayOverlay").classList.remove("show");
-  renderCal();
-}
+/* ---------- backup ---------- */
+$("exportBtn").addEventListener("click", ()=>{
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], {type:"application/json"}));
+  a.download = "cycle-backup-" + todayISO() + ".json";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+});
+$("restoreBtn").addEventListener("click", ()=>$("restoreFile").click());
+$("restoreFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if(!f) return;
+  try{
+    const list = cleanCycles(JSON.parse(await f.text()).cycles);
+    if(!list.length) throw new Error("empty");
+    // merge: entries already on the phone win
+    commit("Backup restored 🤘", () => { state.cycles = state.cycles.concat(list); });
+  }catch(err){ toast("That isn't a cycle backup file"); }
+});
+$("wipeBtn").addEventListener("click", ()=>{
+  if(!confirm("Delete all logged periods from this phone?")) return;
+  commit("Everything deleted", () => { state.cycles = []; });
+});
 
 /* ---------- import from screenshot ---------- */
-const IMP_CDN = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-let importState = [];
+const NPM = "https://cdn.jsdelivr.net/npm/";
+const IMP_CDN = NPM + "tesseract.js@5.1.1/dist/tesseract.min.js";
+let importState = [], importRun = 0;
 
 function loadTesseract(){
   return new Promise((res,rej)=>{
     if(window.Tesseract) return res();
     const s = document.createElement("script");
     s.src = IMP_CDN;
+    s.crossOrigin = "anonymous";
     s.onload = res;
-    s.onerror = () => rej(new Error("offline"));
+    s.onerror = () => { s.remove(); rej(new Error("offline")); };
     document.head.appendChild(s);
   });
 }
-
 function fileToImage(file){
   return new Promise((res,rej)=>{
     const r = new FileReader();
@@ -656,7 +690,6 @@ function fileToImage(file){
     r.readAsDataURL(file);
   });
 }
-
 function preprocess(img){
   const longest = Math.max(img.width, img.height);
   let scale = 1;
@@ -699,33 +732,29 @@ function preprocess(img){
   ctx.putImageData(d, 0, 0);
   return c;
 }
-
-async function ocrImage(file, onStatus){
-  const img = await fileToImage(file);
-  const canvas = preprocess(img);
+async function ocrImage(file, onProgress){
+  const canvas = preprocess(await fileToImage(file));
+  let pass = 0;
   const worker = await Tesseract.createWorker("eng", 1, {
-    logger: m => {
-      if(onStatus && m.status === "recognizing text"){
-        onStatus(m.status, (m.progress || 0) + ocrPass);
-      }
-    }
+    workerPath: NPM + "tesseract.js@5.1.1/dist/worker.min.js",
+    corePath: NPM + "tesseract.js-core@5.1.1",
+    logger: m => { if(m.status === "recognizing text") onProgress((pass + (m.progress||0)) / 2); }
   });
-  let text = "";
-  for(const psm of ["6", "11"]){
-    ocrPass = psm === "6" ? 0 : 0.5;
-    await worker.setParameters({ tessedit_pageseg_mode: psm });
-    const { data } = await worker.recognize(canvas);
-    text += "\n" + data.text;
-  }
-  await worker.terminate();
-  return text;
+  try{
+    const texts = [];
+    for(const psm of ["6","11"]){
+      await worker.setParameters({ tessedit_pageseg_mode: psm });
+      texts.push((await worker.recognize(canvas)).data.text);
+      pass++;
+    }
+    return texts;
+  }finally{ await worker.terminate(); }
 }
-let ocrPass = 0;
 
 const MONTHS = {
   jan:0, januari:0, january:0, januar:0,
   feb:1, februari:1, february:1, februar:1,
-  maa:2, maart:2, mar:2, march:2, märz:2, marz:2,
+  mrt:2, maart:2, mar:2, march:2, marz:2,
   apr:3, april:3,
   mei:4, may:4, mai:4,
   jun:5, juni:5, june:5,
@@ -736,240 +765,205 @@ const MONTHS = {
   nov:10, november:10,
   dec:11, december:11, dez:11, dezember:11
 };
-
-function levenshtein(a, b){
-  const m = a.length, n = b.length;
-  if(!m) return n;
-  if(!n) return m;
-  let prev = Array.from({length: n+1}, (_, j) => j);
-  for(let i=1;i<=m;i++){
-    const cur = [i];
-    for(let j=1;j<=n;j++){
-      cur[j] = Math.min(prev[j]+1, cur[j-1]+1, prev[j-1] + (a[i-1] === b[j-1] ? 0 : 1));
-    }
-    prev = cur;
-  }
-  return prev[n];
-}
-
 function monthFromName(name){
   const n = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  if(MONTHS[n] !== undefined) return MONTHS[n];
-  if(n.length > 3 && MONTHS[n.slice(0,3)] !== undefined) return MONTHS[n.slice(0,3)];
-  if(n.length >= 4){
-    for(const k in MONTHS){
-      if(k.length >= 4 && levenshtein(n, k) <= 2) return MONTHS[k];
-    }
+  if(Object.prototype.hasOwnProperty.call(MONTHS, n)) return MONTHS[n];
+  if(n.length < 6) return null;               // short words are too easy to mistake
+  for(const k in MONTHS){
+    if(k.length >= 6 && oneEditApart(n,k)) return MONTHS[k];
   }
   return null;
 }
-
-const OCR_DIGITS = "0-9OoIilL|!SBZGg";
+function oneEditApart(a,b){
+  if(Math.abs(a.length-b.length) > 1) return false;
+  let i = 0;
+  while(i < a.length && a[i] === b[i]) i++;
+  const rest = (x,y) => a.slice(i+x) === b.slice(i+y);
+  return rest(1,1) || rest(1,0) || rest(0,1);
+}
 function fixDigits(s){
-  return s.replace(/[OoQ]/g, "0").replace(/[IilL|!]/g, "1").replace(/S/g, "5")
-          .replace(/B/g, "8").replace(/[Zz]/g, "2").replace(/G/g, "6");
+  return parseInt(s.replace(/[OoQ]/g,"0").replace(/[IilL|!]/g,"1").replace(/S/g,"5")
+          .replace(/B/g,"8").replace(/[Zz]/g,"2").replace(/G/g,"6"), 10);
 }
 
+// returns {d, m, y|null}
 function extractDates(text){
-  const items = [];
+  const D = "([0-9OoIl|SBZG]{1,2})(?:st|nd|rd|th|ste|de|e)?";
+  const W = "([A-Za-zÀ-ÿ]{3,12})\\.?";
+  const Y = "(?:[ \\t,]+(20\\d{2}))?";
+  const scan = (pattern, pick) => {
+    const found = []; let m;
+    const re = new RegExp(pattern, "gi");
+    while((m = re.exec(text))){
+      const x = pick(m), mon = monthFromName(x.word);
+      if(mon === null) continue;
+      x.days.forEach(s => { const d = fixDigits(s); if(d>=1 && d<=31) found.push({d, m:mon, y: x.y ? +x.y : null}); });
+    }
+    return found;
+  };
+  const before = "(?<![A-Za-zÀ-ÿ0-9])", after = "(?![A-Za-zÀ-ÿ0-9])";
+  // "25 september", "5-9 maart"
+  const dayFirst = scan(before + "(?:" + D + "[ \\t]*(?:-|–|t/m|tot)[ \\t]*)?" + D + "[ \\t]+(?:van[ \\t]+)?" + W + Y,
+    m => ({days:[m[1],m[2]].filter(Boolean), word:m[3], y:m[4]}));
+  // "September 25", "March 5-9"
+  const monthFirst = scan(before + W + "[ \\t]+" + D + after + "(?:[ \\t]*[-–][ \\t]*" + D + after + ")?" + Y,
+    m => ({days:[m[2],m[3]].filter(Boolean), word:m[1], y:m[4]}));
+  // use one reading order only, so "25 september 3 oktober" can't also yield "3 September"
+  const items = monthFirst.length > dayFirst.length ? monthFirst : dayFirst;
+
+  const add = (d,mon,y) => { if(d>=1 && d<=31 && mon>=0 && mon<=11) items.push({d, m:mon, y}); };
   let m;
-  const dayFirst = new RegExp("([" + OCR_DIGITS + "]{1,2})(?:st|nd|rd|th|e|de)?\\s+(?:de\\s+|van\\s+)?([A-Za-zÀ-ÿ]{3,12})\\b\\.?", "g");
-  while((m = dayFirst.exec(text))){
-    const day = parseInt(fixDigits(m[1]),10), mon = monthFromName(m[2]);
-    if(day >= 1 && day <= 31 && mon !== null) items.push({d:day, m:mon});
+  const iso = /\b(20\d{2})-(\d{2})-(\d{2})\b/g;
+  while((m = iso.exec(text))) add(+m[3], +m[2]-1, +m[1]);
+  // without a year only "/" counts, so "4-5 days" or "version 2.1" aren't dates
+  const num = /(?<![\d\/.\-])(\d{1,2})(?:\/(\d{1,2})(?:\/(\d{4}|\d{2}))?|([.\-])(\d{1,2})\4(\d{4}|\d{2}))(?![\d\/])/g;
+  while((m = num.exec(text))){
+    let day = +m[1], mon = +(m[2] || m[5]);
+    const ys = m[3] || m[6];
+    if(mon > 12 && day <= 12) [day,mon] = [mon,day];
+    add(day, mon-1, ys ? (ys.length === 2 ? 2000 + +ys : +ys) : null);
   }
-  const monthFirst = new RegExp("\\b([A-Za-zÀ-ÿ]{3,12})\\.?\\s+([" + OCR_DIGITS + "]{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?:dagen|dag|days|uur|uren|hrs|hours|min|maanden|months|jaren|years|%))", "gi");
-  while((m = monthFirst.exec(text))){
-    const mon = monthFromName(m[1]), day = parseInt(fixDigits(m[2]),10);
-    if(mon !== null && day >= 1 && day <= 31) items.push({d:day, m:mon});
-  }
-  const numeric = /\b(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?\b/g;
-  while((m = numeric.exec(text))){
-    let day = parseInt(m[1],10), mon = parseInt(m[2],10) - 1;
-    if(day > 12 && mon+1 <= 12){} else if(mon+1 > 12 && day <= 12){ const t=day; day=mon+1; mon=t-1; }
-    if(day >= 1 && day <= 31 && mon >= 0 && mon <= 11) items.push({d:day, m:mon, y: m[3] ? (m[3].length===2 ? 2000+parseInt(m[3],10) : parseInt(m[3],10)) : null});
-  }
-  const seen = {};
-  return items.filter(it => { const k = it.d+"-"+it.m; if(seen[k]) return false; seen[k]=1; return true; });
+  return items;
 }
 
-function resolveYears(items, text){
-  const ym = text.match(/\b(20\d{2})\b/);
-  const yearFound = !!ym;
-  const year = ym ? parseInt(ym[1],10) : new Date().getFullYear();
-  let dates = [];
+function resolveDates(items, text){
+  const years = [...new Set(text.match(/\b20\d{2}\b/g) || [])];
+  const header = years.length === 1 ? +years[0] : null;
+  const limit = addDays(new Date(), 10);
+  const out = new Set();
   items.forEach(it => {
-    const dim = new Date(year, it.m+1, 0).getDate();
-    const y = it.y || year;
-    if(it.d <= dim) dates.push(new Date(y, it.m, it.d));
+    let y = it.y || header || new Date().getFullYear();
+    if(!it.y && new Date(y, it.m, it.d) > limit) y--;
+    const dt = new Date(y, it.m, it.d);
+    if(dt.getMonth() === it.m) out.add(toISO(dt));   // drops 31 February and the like
   });
-  if(!dates.length || yearFound) return dates.sort((a,b)=>a-b);
-  const today = new Date(); today.setHours(0,0,0,0);
-  const limit = addDays(today, 10);
-  dates = dates.map(dt => dt > limit ? new Date(dt.getFullYear()-1, dt.getMonth(), dt.getDate()) : dt);
-  return dates.sort((a,b)=>a-b);
+  return [...out].sort();
 }
-
 function groupCycles(ds){
   const rows = [];
-  let i = 0;
-  while(i < ds.length){
-    if(i+1 < ds.length){
-      const gap = (ds[i+1] - ds[i]) / MS_DAY;
-      if(gap <= 12){
-        let end = ds[i+1];
-        if(end < ds[i]) end = new Date(end.getFullYear()+1, end.getMonth(), end.getDate());
-        rows.push({start: toISO(ds[i]), end: toISO(end)});
-        i += 2;
-        continue;
-      }
-    }
-    rows.push({start: toISO(ds[i]), end: null});
-    i += 1;
+  for(let i=0;i<ds.length;i++){
+    const pair = i+1 < ds.length && diffDays(ds[i], ds[i+1]) <= 10;
+    rows.push({start: ds[i], end: pair ? ds[i+1] : null});
+    if(pair) i++;
   }
   return rows;
 }
 
-function openImportLoading(){
-  $("impTitle").textContent = "Import 📥";
-  $("importSub").textContent = "Reading your screenshot...";
-  $("impProg").classList.add("on");
-  $("impBar").style.width = "0%";
-  $("importRows").innerHTML = "";
-  $("impAddRow").style.display = "none";
-  $("importOk").style.display = "none";
-  $("importOverlay").classList.add("show");
-}
-
-function showImportMsg(msg){
+function importUI(msg, loading, rows){
   $("importSub").textContent = msg;
-  $("impProg").classList.remove("on");
-  $("importRows").innerHTML = "";
-  $("impAddRow").style.display = "none";
-  $("importOk").style.display = "none";
+  $("impProg").classList.toggle("on", loading);
+  $("impAddRow").style.display = rows ? "block" : "none";
+  $("importOk").style.display = rows ? "block" : "none";
+  if(!rows) $("importRows").innerHTML = "";
 }
-
-function mkStep(label, cls){
+function mkStep(label, name, cls){
   const b = document.createElement("button");
   b.className = "step" + (cls ? " "+cls : "");
   b.textContent = label;
+  b.setAttribute("aria-label", name);
   return b;
 }
-
 function dateStepper(row, which){
   const wrap = document.createElement("div"); wrap.className = "imp-date";
   const lbl = document.createElement("span"); lbl.className = "imp-kind"; lbl.textContent = which;
-  const minus = mkStep("\u2212"), plus = mkStep("+");
   const val = document.createElement("span"); val.className = "val";
-  const paint = () => { val.textContent = row[which] ? fmtLongY(row[which]) : "\u2014 none \u2014"; };
-  minus.addEventListener("click", () => { if(row[which]){ row[which] = toISO(addDays(parseISO(row[which]), -1)); paint(); } });
-  plus.addEventListener("click", () => {
-    if(row[which]) row[which] = toISO(addDays(parseISO(row[which]), 1));
-    else row[which] = toISO(addDays(parseISO(row.start), 4));
-    paint();
-  });
-  wrap.appendChild(lbl); wrap.appendChild(minus); wrap.appendChild(val);
+  val.textContent = row[which] ? fmtLong(row[which]) : "\u2014 none \u2014";
+  const set = v => { row[which] = v; renderImportRows(); };
+  const minus = mkStep("\u2212", which+" one day earlier"), plus = mkStep("+", which+" one day later");
+  minus.addEventListener("click", () => { if(row[which]) set(shift(row[which],-1)); });
+  plus.addEventListener("click", () => set(row[which] ? shift(row[which],1) : shift(row.start, typicalPeriod()-1)));
+  wrap.append(lbl, minus, val);
   if(which === "end"){
-    const clear = mkStep("\u2715", "clear");
-    clear.addEventListener("click", () => { row.end = null; paint(); });
+    const clear = mkStep("\u2715", "remove end date", "clear");
+    clear.addEventListener("click", () => set(null));
     wrap.appendChild(clear);
   }
   wrap.appendChild(plus);
-  paint();
   return wrap;
 }
-
 function renderImportRows(){
-  $("importSub").textContent = "Are these the dates you want to add?";
-  $("impProg").classList.remove("on");
-  $("impAddRow").style.display = "block";
-  $("importOk").style.display = "block";
+  importUI("Are these the dates you want to add?", false, true);
   const box = $("importRows"); box.innerHTML = "";
   importState.forEach((row, idx) => {
     const div = document.createElement("div"); div.className = "imp-row";
     const lab = document.createElement("div"); lab.className = "imp-label";
-    lab.textContent = "Cycle " + (idx+1) + (row.end ? " \u00b7 " + diffDays(row.start,row.end)+1 + " days" : "");
-    div.appendChild(lab);
-    div.appendChild(dateStepper(row, "start"));
-    div.appendChild(dateStepper(row, "end"));
+    lab.textContent = "Cycle " + (idx+1) + (row.end && row.end >= row.start ? " \u00b7 " + (diffDays(row.start,row.end)+1) + " days" : "");
     const del = document.createElement("button"); del.className = "imp-del"; del.textContent = "\u2715 remove this cycle";
     del.addEventListener("click", () => {
       importState.splice(idx,1);
-      if(!importState.length) showImportMsg("Nothing left to add \ud83e\udd40");
+      if(!importState.length) importUI("Nothing left to add \ud83e\udd40", false, false);
       else renderImportRows();
     });
-    div.appendChild(del);
+    div.append(lab, dateStepper(row,"start"), dateStepper(row,"end"), del);
     box.appendChild(div);
   });
 }
 
 $("importBtn").addEventListener("click", () => $("importFile").click());
-
 $("importFile").addEventListener("change", async e => {
   const f = e.target.files && e.target.files[0];
   e.target.value = "";
   if(!f) return;
-  openImportLoading();
+  const run = ++importRun;                    // Cancel makes this run stale
+  $("impBar").style.width = "0%";
+  importUI("Preparing the reader...", true, false);
+  $("importOverlay").classList.add("show");
   try{
     await loadTesseract();
-    const text = await ocrImage(f, (status, p) => {
-      const pc = Math.min(1, p);
-      $("importSub").textContent = status === "recognizing text" ? "Reading your screenshot... " + Math.round(pc*100) + "%" : "Preparing the reader...";
-      $("impBar").style.width = Math.round(pc*100) + "%";
+    const texts = await ocrImage(f, p => {
+      if(run !== importRun) return;
+      const pc = Math.round(Math.min(1,p)*100);
+      $("importSub").textContent = "Reading your screenshot... " + pc + "%";
+      $("impBar").style.width = pc + "%";
     });
-    importState = groupCycles(resolveYears(extractDates(text), text));
-    if(!importState.length){
-      showImportMsg("No dates found \ud83e\udd40 Try a brighter screenshot where the dates are clearly visible.");
-      return;
-    }
-    renderImportRows();
+    if(run !== importRun) return;
+    const items = texts.flatMap(extractDates);
+    importState = groupCycles(resolveDates(items, texts.join("\n")));
+    if(!importState.length) importUI("No dates found \ud83e\udd40 Try a screenshot where the dates are clearly visible.", false, false);
+    else renderImportRows();
   }catch(err){
-    showImportMsg("Couldn't read the screenshot \ud83e\udd40 Connect to the internet once so the app can fetch its reader, then try again.");
+    if(run === importRun) importUI("Couldn't read the screenshot \ud83e\udd40 Check your internet connection and try again.", false, false);
   }
 });
-
-$("impAddRow").addEventListener("click", () => {
-  importState.push({start: todayISO(), end: null});
-  renderImportRows();
-});
-
+$("impAddRow").addEventListener("click", () => { importState.push({start: todayISO(), end: null}); renderImportRows(); });
 $("importOk").addEventListener("click", () => {
-  let added = 0, updated = 0, skipped = 0;
-  importState.forEach(r => {
-    if(r.start > todayISO() || (r.end && r.end > todayISO())){ skipped++; return; }
-    const ex = state.cycles.find(c => c.start === r.start);
-    if(ex){ if(r.end && ex.end !== r.end){ ex.end = r.end; updated++; } }
-    else { state.cycles.push({start: r.start, end: r.end || null}); added++; }
+  const good = cleanCycles(importState);
+  const skipped = importState.length - good.length;
+  importState = [];
+  $("importOverlay").classList.remove("show");
+  if(!good.length){ toast("Nothing new to add"); return; }
+  commit("Imported 🤘" + (skipped ? " — skipped " + skipped : ""), () => {
+    good.forEach(r => {
+      const ex = state.cycles.find(c => Math.abs(diffDays(c.start, r.start)) <= 3);
+      if(!ex) state.cycles.push(r);
+      else if(r.end && r.end >= ex.start && !ex.end) ex.end = r.end;
+    });
   });
-  importState = [];
-  save();
-  $("importOverlay").classList.remove("show");
-  refreshMenu();
-  const n = added + updated;
-  let msg = n ? "Imported " + n + " cycle" + (n>1?"s":"") + " 🤘" : "Nothing new to add";
-  if(skipped) msg += " — skipped " + skipped + " future date" + (skipped>1?"s":"");
-  toast(msg);
 });
-
-$("importCancel").addEventListener("click", () => {
-  importState = [];
-  $("importOverlay").classList.remove("show");
-});
+$("importCancel").addEventListener("click", () => { importRun++; importState = []; $("importOverlay").classList.remove("show"); });
 
 /* ---------- toast ---------- */
 let toastTimer;
-function toast(msg){
+function toast(msg, undo){
   const t = $("toast");
   t.textContent = msg;
+  if(undo){
+    const b = document.createElement("button");
+    b.className = "undo"; b.textContent = "Undo";
+    b.addEventListener("click", undo);
+    t.appendChild(b);
+  }
   t.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(()=>t.classList.remove("show"), 2400);
+  toastTimer = setTimeout(()=>t.classList.remove("show"), undo ? 6000 : 2400);
 }
 
 /* ---------- init ---------- */
 load();
-sanitize();
 refreshMenu();
+// refresh the day counter when the app is reopened from the home screen
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) refreshAll(); });
+if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
 </html>
