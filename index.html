@@ -451,6 +451,10 @@ function toISO(dt){ return dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart
 function addDays(dt,n){ return new Date(dt.getFullYear(),dt.getMonth(),dt.getDate()+n); }
 function shift(iso,n){ return toISO(addDays(parseISO(iso),n)); }
 function todayISO(){ return toISO(new Date()); }
+function addMonths(iso, n){ const d = new Date(iso + "T00:00:00"); const day = d.getDate();
+  d.setDate(1); d.setMonth(d.getMonth() + n);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return toISO(d); }
 function diffDays(a,b){ return Math.round((parseISO(b)-parseISO(a))/MS_DAY); }
 function isISO(s){ return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && toISO(parseISO(s)) === s; }
 function fmt(s, opts){ return parseISO(s).toLocaleDateString(undefined, opts); }
@@ -460,6 +464,7 @@ function fmtLong(s){
   return fmt(s,o);
 }
 function fmtShort(s){ return fmt(s,{month:"short",day:"numeric"}); }
+function fmtFull(s){ return fmt(s,{day:"numeric",month:"short",year:"numeric"}); }
 
 /* ---------- storage ---------- */
 let state = { cycles: [] };   // {start:"YYYY-MM-DD", end:"YYYY-MM-DD"|null}
@@ -795,7 +800,7 @@ function renderOverview(){
       const b = document.createElement("button");
       b.type = "button";
       b.className = "ov-date" + (iso ? "" : " none");
-      b.textContent = iso ? fmtLong(iso) : "—";
+      b.textContent = iso ? fmtFull(iso) : "—";
       b.setAttribute("aria-label", (iso ? "edit " : "") + kind + " " + (iso ? fmtLong(iso) : "not logged"));
       if(iso) b.addEventListener("click", ()=>openDayEditor(iso));
       return b;
@@ -933,25 +938,26 @@ function medianOf(a){
   return s.length % 2 ? s[(s.length-1)/2] : (s[s.length/2-1]+s[s.length/2])/2;
 }
 function buildReport(){
-  const t = todayISO(), cutoff = shift(t,-183);
-  const inRange = iso => iso >= cutoff && iso <= t;
-  const cycles = state.cycles.filter(c => inRange(c.start) || (c.end && inRange(c.end)));
+  const t = todayISO();
+  const cycles = state.cycles.slice();
+  const first = cycles.length ? cycles[0].start : null;
   const L = [];
-  L.push("Period log — last 6 months (" + fmtShort(cutoff) + " to " + fmtShort(t) + ")");
+  L.push(first ? "Period log — " + fmtFull(first) + " to " + fmtFull(t)
+               : "Period log — nothing logged yet");
   L.push("Self-logged data. Days without a check-in are unknown, not symptom-free.");
   L.push("");
   L.push("Periods:");
   if(!cycles.length) L.push("- none logged");
   const daysWord = n => n === 1 ? "day" : "days";
   cycles.forEach(c => {
-    L.push("- " + fmtShort(c.start) + " to " + (c.end ? fmtShort(c.end) + " (" + (diffDays(c.start,c.end)+1) + " " + daysWord(diffDays(c.start,c.end)+1) + ")" : "not logged"));
+    L.push("- " + fmtFull(c.start) + " to " + (c.end ? fmtFull(c.end) + " (" + (diffDays(c.start,c.end)+1) + " " + daysWord(diffDays(c.start,c.end)+1) + ")" : "not logged"));
   });
   L.push("");
   const lens = [], gaps = [];
   for(let i=1;i<cycles.length;i++){
     const d = diffDays(cycles[i-1].start, cycles[i].start);
     if(d >= 15 && d <= 60) lens.push(d);
-    else gaps.push(fmtShort(cycles[i-1].start) + " → " + fmtShort(cycles[i].start) + ": " + d + " days");
+    else gaps.push(fmtFull(cycles[i-1].start) + " → " + fmtFull(cycles[i].start) + ": " + d + " days");
   }
   L.push(lens.length
     ? "Cycle lengths: min " + Math.min(...lens) + ", median " + medianOf(lens) + ", max " + Math.max(...lens) + " days (from " + lens.length + (lens.length === 1 ? " cycle)" : " cycles)")
@@ -959,7 +965,7 @@ function buildReport(){
   if(gaps.length) L.push("Gaps outside 15–60 days: " + gaps.join("; "));
   const plens = cycles.filter(c=>c.end).map(c=>diffDays(c.start,c.end)+1);
   L.push(plens.length ? "Median period length: " + medianOf(plens) + " days" : "Median period length: no completed periods logged");
-  const days = Object.keys(checkins.days).filter(inRange).sort();
+  const days = Object.keys(checkins.days).sort();
   L.push("Check-in days: " + days.length);
   const painDays = days.map(d=>checkins.days[d]).filter(c=>c && typeof c.pain === "number");
   L.push("Days with strong pain (3+): " + painDays.filter(c=>c.pain>=3).length);
@@ -1240,18 +1246,22 @@ function dateStepper(row, which, rerender){
   const wrap = document.createElement("div"); wrap.className = "imp-date";
   const lbl = document.createElement("span"); lbl.className = "imp-kind"; lbl.textContent = which;
   const val = document.createElement("span"); val.className = "val";
-  val.textContent = row[which] ? fmtLong(row[which]) : "\u2014 none \u2014";
+  val.textContent = row[which] ? fmtFull(row[which]) : "\u2014 none \u2014";
   const set = v => { row[which] = v; (rerender || renderImportRows)(); };
   const minus = mkStep("\u2212", which+" one day earlier"), plus = mkStep("+", which+" one day later");
+  const mBack = mkStep("\u00ab", which+" one month earlier"), mFwd = mkStep("\u00bb", which+" one month later");
   minus.addEventListener("click", () => { if(row[which]) set(shift(row[which],-1)); });
   plus.addEventListener("click", () => set(row[which] ? shift(row[which],1) : shift(row.start, typicalPeriod()-1)));
-  wrap.append(lbl, minus, val);
+  mBack.addEventListener("click", () => { if(row[which]) set(addMonths(row[which],-1)); });
+  mFwd.addEventListener("click", () => { if(row[which]) set(addMonths(row[which],1)); });
+  wrap.append(lbl, mBack, minus, val);
   if(which === "end"){
     const clear = mkStep("\u2715", "remove end date", "clear");
     clear.addEventListener("click", () => set(null));
     wrap.appendChild(clear);
   }
   wrap.appendChild(plus);
+  wrap.appendChild(mFwd);
   return wrap;
 }
 function renderImportRows(){
