@@ -17,7 +17,8 @@ screen). All data stays on the device via localStorage — nothing is uploaded.
   meds & care; every tap saves, tap again to clear (‹ › steps between days
   so a whole period can be noted down)
 - **Overview table** 📋 — one row per cycle with period start and end;
-  scrollable, tap a date to edit it, 📝 adds check-in notes for that period
+  scrollable, tap a date to edit it, 📝 adds check-in notes for that period,
+  ➕ adds a cycle by hand (with − / + date steppers and undo)
 - **Flare window** 🔥 — shows her own harder days before the predicted start,
   once enough check-ins back the pattern
 - **Doctor report** 🩺 — plain-text, copyable summary of the last 6 months

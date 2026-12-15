@@ -377,7 +377,19 @@
     <div class="ov-head"><div>Period start</div><div>Period end</div><div></div></div>
     <div id="ovRows"></div>
   </div>
+  <button class="btn btn-imp" id="addBtn"><span class="em">➕</span>Add a cycle</button>
   <div class="hint">Tap a date to edit it · 📝 adds notes for that period</div>
+</div>
+
+<!-- ============ POPUP: ADD A PERIOD ============ -->
+<div class="overlay" id="addOverlay">
+  <div class="modal">
+    <h3>Add a period</h3>
+    <div class="sub">− and + move a date by one day.</div>
+    <div id="addBody"></div>
+    <button class="btn btn-main" id="addOk">Save 🤘</button>
+    <button class="btn-sm ghost" id="addCancel">Cancel</button>
+  </div>
 </div>
 
 <!-- ============ CHECK-IN ============ -->
@@ -800,6 +812,29 @@ function renderOverview(){
   });
 }
 
+/* ---------- add a period manually ---------- */
+let addData = {start: todayISO(), end: null};
+function renderAddRow(){
+  const box = $("addBody");
+  box.innerHTML = "";
+  box.appendChild(dateStepper(addData, "start", renderAddRow));
+  box.appendChild(dateStepper(addData, "end", renderAddRow));
+}
+$("addBtn").addEventListener("click", ()=>{
+  addData = {start: todayISO(), end: null};
+  renderAddRow();
+  $("addOverlay").classList.add("show");
+});
+$("addOk").addEventListener("click", ()=>{
+  const r = addData;
+  if(!isISO(r.start) || r.start > todayISO()){ toast("You can't log future days"); return; }
+  if(r.end && (r.end < r.start || r.end > todayISO())){ toast("Check the end date 🖤"); return; }
+  if(state.cycles.some(c => c.start === r.start)){ toast("A period starting that day is already logged 🖤"); return; }
+  commit("Period added 🤘", () => state.cycles.push({start: r.start, end: r.end || null}));
+  $("addOverlay").classList.remove("show");
+});
+$("addCancel").addEventListener("click", ()=>$("addOverlay").classList.remove("show"));
+
 /* ---------- daily check-in ---------- */
 const CI_KEY = "metalBarbieCheckins.v1";
 const CI_GROUPS = [
@@ -1201,12 +1236,12 @@ function mkStep(label, name, cls){
   b.setAttribute("aria-label", name);
   return b;
 }
-function dateStepper(row, which){
+function dateStepper(row, which, rerender){
   const wrap = document.createElement("div"); wrap.className = "imp-date";
   const lbl = document.createElement("span"); lbl.className = "imp-kind"; lbl.textContent = which;
   const val = document.createElement("span"); val.className = "val";
   val.textContent = row[which] ? fmtLong(row[which]) : "\u2014 none \u2014";
-  const set = v => { row[which] = v; renderImportRows(); };
+  const set = v => { row[which] = v; (rerender || renderImportRows)(); };
   const minus = mkStep("\u2212", which+" one day earlier"), plus = mkStep("+", which+" one day later");
   minus.addEventListener("click", () => { if(row[which]) set(shift(row[which],-1)); });
   plus.addEventListener("click", () => set(row[which] ? shift(row[which],1) : shift(row.start, typicalPeriod()-1)));
