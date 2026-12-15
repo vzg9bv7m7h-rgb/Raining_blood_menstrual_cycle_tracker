@@ -241,7 +241,20 @@
   .flare.on{display:block;}
   .day .cmark{position:absolute;top:3px;right:5px;font-size:8px;line-height:1;color:var(--hotpink);text-shadow:0 0 4px rgba(255,79,163,.9);}
 
+  /* ---------- overview table ---------- */
+  .ov-scroll{max-height:60vh;overflow-y:auto;-webkit-overflow-scrolling:touch;border:1.5px solid rgba(255,79,163,.35);border-radius:18px;background:rgba(255,79,163,.05);}
+  .ov-head,.ov-row{display:grid;grid-template-columns:1fr 1fr 48px;gap:6px;align-items:center;padding:6px 12px;}
+  .ov-head{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--deeppink);font-weight:700;position:sticky;top:0;background:#1a0b12;padding:12px;}
+  .ov-row{border-top:1px solid rgba(255,79,163,.18);}
+  .ov-date{border:none;background:none;color:var(--softpink);font-family:var(--font-soft);font-size:14px;font-weight:600;cursor:pointer;padding:10px 4px;text-align:left;}
+  .ov-date.none{color:var(--pink);opacity:.45;cursor:default;}
+  .ov-empty{text-align:center;color:var(--pink);padding:22px 10px;font-size:14px;}
+  .ov-note{border:1.5px solid rgba(255,79,163,.5);background:rgba(255,79,163,.08);border-radius:12px;width:38px;height:38px;color:var(--softpink);font-size:15px;cursor:pointer;justify-self:end;}
+
   /* ---------- check-in ---------- */
+  .ci-nav{display:flex;align-items:center;justify-content:center;gap:14px;margin:4px 0 6px;}
+  .ci-nav .ci-title{margin:0;}
+  .nav-btn:disabled{opacity:.3;cursor:default;}
   .ci-link{background:none;border:none;color:var(--pink);font-family:var(--font-soft);font-size:14px;font-weight:700;cursor:pointer;text-decoration:underline;opacity:.85;margin-top:2px;}
   .ci-title{font-family:var(--font-metal);font-weight:400;font-size:26px;color:var(--pink);text-align:center;text-shadow:0 0 12px rgba(255,79,163,.5);margin-bottom:6px;}
   .ci-sub{text-align:center;font-size:12.5px;color:var(--pink);opacity:.75;margin-bottom:18px;}
@@ -275,6 +288,7 @@
   <button class="btn btn-main" id="mainBtn"><span class="em">🩸</span><span id="mainBtnText">Period Started</span></button>
   <div class="spikes">⸸ ⸸ ⸸ ⸸ ⸸ ⸸ ⸸</div>
   <button class="btn btn-cal" id="calBtn"><span class="em">📅</span>Calendar</button>
+  <button class="btn btn-imp" id="ovBtn"><span class="em">📋</span>Overview table</button>
 
   <div class="hint" id="menuHint">Log your period and the app predicts<br>your next 2 dates — rock on 🤘</div>
   <button class="ci-link" id="checkinBtn">How are you today? 🖤</button>
@@ -355,10 +369,25 @@
   </div>
 </div>
 
+<!-- ============ OVERVIEW TABLE ============ -->
+<div class="screen" id="ovScreen">
+  <button class="back" id="ovBack">‹ back</button>
+  <h3 class="ci-title">Overview</h3>
+  <div class="ov-scroll">
+    <div class="ov-head"><div>Period start</div><div>Period end</div><div></div></div>
+    <div id="ovRows"></div>
+  </div>
+  <div class="hint">Tap a date to edit it · 📝 adds notes for that period</div>
+</div>
+
 <!-- ============ CHECK-IN ============ -->
 <div class="screen" id="ciScreen">
   <button class="back" id="ciBack">‹ back</button>
-  <h3 class="ci-title" id="ciTitle">Today</h3>
+  <div class="ci-nav">
+    <button class="nav-btn" id="ciPrev" aria-label="previous day">‹</button>
+    <h3 class="ci-title" id="ciTitle">Today</h3>
+    <button class="nav-btn" id="ciNext" aria-label="next day">›</button>
+  </div>
   <div class="ci-sub">Every tap saves. Tap again to clear.</div>
   <div id="ciGroups"></div>
 </div>
@@ -576,6 +605,7 @@ function refreshMenu(){
 function refreshAll(){
   refreshMenu();
   if($("calScreen").classList.contains("active")) renderCal();
+  if($("ovScreen").classList.contains("active")) renderOverview();
 }
 
 // start a period on a date, merging with a nearby entry instead of duplicating it
@@ -734,6 +764,42 @@ $("clearDay").addEventListener("click", ()=>{
 });
 $("dayCheckinBtn").addEventListener("click", ()=>{ const iso = selectedDay; closeDay(); openCheckin(iso, "calScreen"); });
 
+/* ---------- overview table ---------- */
+$("ovBtn").addEventListener("click", ()=>{ renderOverview(); show("ovScreen"); });
+$("ovBack").addEventListener("click", ()=>{ refreshMenu(); show("menuScreen"); });
+function renderOverview(){
+  const box = $("ovRows");
+  box.innerHTML = "";
+  const list = state.cycles.slice().reverse();       // most recent first
+  if(!list.length){
+    const empty = document.createElement("div");
+    empty.className = "ov-empty";
+    empty.textContent = "No periods logged yet 🖤";
+    box.appendChild(empty);
+  }
+  list.forEach(c => {
+    const row = document.createElement("div"); row.className = "ov-row";
+    const dateBtn = (iso, kind) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ov-date" + (iso ? "" : " none");
+      b.textContent = iso ? fmtLong(iso) : "—";
+      b.setAttribute("aria-label", (iso ? "edit " : "") + kind + " " + (iso ? fmtLong(iso) : "not logged"));
+      if(iso) b.addEventListener("click", ()=>openDayEditor(iso));
+      return b;
+    };
+    row.append(dateBtn(c.start,"start"), dateBtn(c.end,"end"));
+    const note = document.createElement("button");
+    note.type = "button";
+    note.className = "ov-note";
+    note.textContent = "📝";
+    note.setAttribute("aria-label", "notes for the period starting " + fmtLong(c.start));
+    note.addEventListener("click", ()=>openCheckin(c.start, "ovScreen"));
+    row.appendChild(note);
+    box.appendChild(row);
+  });
+}
+
 /* ---------- daily check-in ---------- */
 const CI_KEY = "metalBarbieCheckins.v1";
 const CI_GROUPS = [
@@ -775,13 +841,18 @@ function tidyCheckin(iso){
 }
 function openCheckin(iso, from){
   if(iso > todayISO()){ toast("You can't log future days"); return; }
-  ciDate = iso; ciReturn = from;
-  $("ciTitle").textContent = iso === todayISO() ? "Today · " + fmtLong(iso) : fmtLong(iso);
-  renderCheckin();
+  ciReturn = from;
+  setCiDate(iso);
   show("ciScreen");
+}
+function setCiDate(iso){
+  ciDate = iso;
+  $("ciTitle").textContent = ciDate === todayISO() ? "Today · " + fmtLong(ciDate) : fmtLong(ciDate);
+  renderCheckin();
 }
 function renderCheckin(){
   const c = checkins.days[ciDate] || emptyCheckin();
+  $("ciNext").disabled = ciDate >= todayISO();
   const box = $("ciGroups");
   box.innerHTML = "";
   CI_GROUPS.forEach(g => {
@@ -815,8 +886,11 @@ function renderCheckin(){
 $("checkinBtn").addEventListener("click", ()=>openCheckin(todayISO(), "menuScreen"));
 $("ciBack").addEventListener("click", ()=>{
   if(ciReturn === "calScreen"){ renderCal(); show("calScreen"); }
+  else if(ciReturn === "ovScreen"){ renderOverview(); show("ovScreen"); }
   else { refreshMenu(); show("menuScreen"); }
 });
+$("ciPrev").addEventListener("click", ()=>{ if(ciDate) setCiDate(shift(ciDate,-1)); });
+$("ciNext").addEventListener("click", ()=>{ if(ciDate && ciDate < todayISO()) setCiDate(shift(ciDate,1)); });
 
 /* ---------- doctor report ---------- */
 function medianOf(a){
